@@ -7,21 +7,21 @@ install-all:
 	uv sync --all-extras
 
 dev:
-	uvicorn app.main:app --reload --port 8000
+	uv run uvicorn app.main:app --reload --port 8000
 
 test:
-	pytest tests/ -v --cov=app --cov-report=term-missing
+	uv run pytest tests/ -v --cov=app --cov-report=term-missing
 
 lint:
-	ruff check app/ tests/
-	mypy app/
+	uv run ruff check app/ tests/
+	uv run mypy app/
 
 format:
-	ruff format app/ tests/
-	ruff check --fix app/ tests/
+	uv run ruff format app/ tests/
+	uv run ruff check --fix app/ tests/
 
 migrate:
-	alembic upgrade head
+	uv run alembic upgrade head
 
 migrate-new:
-	alembic revision --autogenerate -m "$(MSG)"
+	uv run alembic revision --autogenerate -m "$(MSG)"
