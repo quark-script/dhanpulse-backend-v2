@@ -1,19 +1,18 @@
 """Portfolio ORM models — matches existing Supabase schema."""
 
+import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, Float, Integer, String, Text, func
+from sqlalchemy import DateTime, Float, Integer, String, Text, Uuid, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.models.base import Base, UUIDMixin
 
 
 class VirtualPortfolioModel(UUIDMixin, Base):
-    """Paper trading portfolio from migration 004."""
-
     __tablename__ = "virtual_portfolios"
 
-    user_id: Mapped[str] = mapped_column(String, nullable=False, unique=True, index=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False, unique=True, index=True)
 
     initial_balance: Mapped[float] = mapped_column(Float, default=100000.00)
     current_balance: Mapped[float] = mapped_column(Float, default=100000.00)
@@ -38,13 +37,11 @@ class VirtualPortfolioModel(UUIDMixin, Base):
 
 
 class VirtualPositionModel(UUIDMixin, Base):
-    """Paper trading positions from migration 004."""
-
     __tablename__ = "virtual_positions"
 
-    user_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
-    prediction_id: Mapped[str | None] = mapped_column(String)
-    stock_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False, index=True)
+    prediction_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    stock_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False, index=True)
 
     direction: Mapped[str] = mapped_column(String(10), nullable=False)
     quantity: Mapped[int] = mapped_column(Integer, nullable=False)
@@ -72,20 +69,17 @@ class VirtualPositionModel(UUIDMixin, Base):
 
 
 class RealPositionModel(UUIDMixin, Base):
-    """Real trading positions from migration 004 + 006."""
-
     __tablename__ = "real_positions"
 
-    user_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
-    prediction_id: Mapped[str | None] = mapped_column(String)
-    stock_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False, index=True)
+    prediction_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    stock_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False, index=True)
 
     direction: Mapped[str] = mapped_column(String(10), nullable=False)
     quantity: Mapped[int] = mapped_column(Integer, nullable=False)
     entry_price: Mapped[float] = mapped_column(Float, nullable=False)
     entry_date: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
-    # Targets and stops (target_price/stop_loss_price from 004, stop_loss/target_price from 006)
     target_price: Mapped[float | None] = mapped_column(Float)
     stop_loss_price: Mapped[float | None] = mapped_column(Float)
     stop_loss: Mapped[float | None] = mapped_column(Float)

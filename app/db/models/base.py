@@ -1,9 +1,9 @@
 """Base SQLAlchemy model with common columns."""
 
-import uuid
+import uuid as uuid_mod
 from datetime import datetime
 
-from sqlalchemy import DateTime, func
+from sqlalchemy import DateTime, Uuid, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -30,7 +30,8 @@ class TimestampMixin:
 class UUIDMixin:
     """Mixin adding UUID primary key."""
 
-    id: Mapped[str] = mapped_column(
+    id: Mapped[uuid_mod.UUID] = mapped_column(
+        Uuid,
         primary_key=True,
-        default=lambda: str(uuid.uuid4()),
+        default=uuid_mod.uuid4,
     )

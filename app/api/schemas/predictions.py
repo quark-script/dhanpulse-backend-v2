@@ -1,13 +1,14 @@
 """Prediction API schemas."""
 
 from datetime import datetime
+from uuid import UUID
 
 from pydantic import BaseModel
 
 
 class PredictionResponse(BaseModel):
-    id: str
-    stock_id: str
+    id: UUID
+    stock_id: UUID
     direction: str
     conviction_score: float
     price_at_prediction: float

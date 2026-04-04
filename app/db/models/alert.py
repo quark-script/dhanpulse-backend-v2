@@ -1,20 +1,19 @@
 """Alert ORM models — matches existing Supabase schema."""
 
+import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, Float, String, Text, func
+from sqlalchemy import Boolean, DateTime, Float, String, Text, Uuid, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.models.base import Base, UUIDMixin
 
 
 class PriceAlertModel(UUIDMixin, Base):
-    """Price-based alerts from migration 003."""
-
     __tablename__ = "price_alerts"
 
-    user_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
-    stock_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False, index=True)
+    stock_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False, index=True)
 
     alert_type: Mapped[str] = mapped_column(String(50), nullable=False)
     target_price: Mapped[float | None] = mapped_column(Float)
@@ -34,15 +33,13 @@ class PriceAlertModel(UUIDMixin, Base):
 
 
 class AlertHistoryModel(UUIDMixin, Base):
-    """Alert send history from migration 003."""
-
     __tablename__ = "alert_history"
 
-    user_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False, index=True)
     alert_type: Mapped[str] = mapped_column(String(50), nullable=False)
 
-    prediction_id: Mapped[str | None] = mapped_column(String)
-    watchlist_id: Mapped[str | None] = mapped_column(String)
+    prediction_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    watchlist_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
 
     subject: Mapped[str | None] = mapped_column(String(255))
     content: Mapped[str | None] = mapped_column(Text)

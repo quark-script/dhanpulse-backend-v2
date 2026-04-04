@@ -1,8 +1,9 @@
 """Multi-horizon prediction outcome ORM model."""
 
+import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, Float, Integer, String, func
+from sqlalchemy import Boolean, DateTime, Float, Integer, Uuid, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.models.base import Base, UUIDMixin
@@ -11,14 +12,14 @@ from app.db.models.base import Base, UUIDMixin
 class PredictionOutcomeModel(UUIDMixin, Base):
     __tablename__ = "prediction_outcomes"
 
-    prediction_id: Mapped[str] = mapped_column(
-        String, nullable=False, index=True
+    prediction_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, nullable=False, index=True
     )
     horizon_minutes: Mapped[int] = mapped_column(Integer, nullable=False)
 
     # Raw returns
     return_pct: Mapped[float] = mapped_column(Float, nullable=False)
-    actual_direction: Mapped[str] = mapped_column(String(10), nullable=False)
+    actual_direction: Mapped[str] = mapped_column(nullable=False)
 
     # Cost-adjusted returns
     net_return_pct: Mapped[float] = mapped_column(Float, nullable=False)

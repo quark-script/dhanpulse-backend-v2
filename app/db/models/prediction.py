@@ -1,8 +1,9 @@
 """Prediction ORM model — matches existing Supabase schema."""
 
+import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, Float, SmallInteger, String, func
+from sqlalchemy import DateTime, Float, SmallInteger, String, Uuid, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -12,7 +13,7 @@ from app.db.models.base import Base, UUIDMixin
 class PredictionModel(UUIDMixin, Base):
     __tablename__ = "predictions"
 
-    stock_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    stock_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False, index=True)
     predicted_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False
     )
@@ -40,7 +41,7 @@ class PredictionModel(UUIDMixin, Base):
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
 
-    # New columns (will be added via migration)
+    # New columns (Phase 2)
     strategy_id: Mapped[str | None] = mapped_column(String(50))
     ml_score: Mapped[float | None] = mapped_column(Float)
     ml_model_version: Mapped[str | None] = mapped_column(String(50))

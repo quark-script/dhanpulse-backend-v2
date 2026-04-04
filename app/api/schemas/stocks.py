@@ -1,10 +1,12 @@
 """Stock API schemas."""
 
+from uuid import UUID
+
 from pydantic import BaseModel
 
 
 class StockResponse(BaseModel):
-    id: str
+    id: UUID
     symbol: str
     name: str
     sector: str | None = None

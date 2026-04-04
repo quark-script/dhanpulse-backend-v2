@@ -1,13 +1,14 @@
 """Outcome API schemas."""
 
 from datetime import datetime
+from uuid import UUID
 
 from pydantic import BaseModel
 
 
 class PredictionOutcomeResponse(BaseModel):
-    id: str
-    prediction_id: str
+    id: UUID
+    prediction_id: UUID
     horizon_minutes: int
     return_pct: float
     net_return_pct: float

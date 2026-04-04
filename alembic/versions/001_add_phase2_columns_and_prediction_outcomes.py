@@ -51,8 +51,8 @@ def upgrade() -> None:
     # -- prediction_outcomes: new table --
     op.create_table(
         "prediction_outcomes",
-        sa.Column("id", sa.String(), primary_key=True),
-        sa.Column("prediction_id", sa.String(), nullable=False, index=True),
+        sa.Column("id", sa.Uuid(), primary_key=True),
+        sa.Column("prediction_id", sa.Uuid(), nullable=False, index=True),
         sa.Column("horizon_minutes", sa.Integer(), nullable=False),
         # Raw returns
         sa.Column("return_pct", sa.Float(), nullable=False),
