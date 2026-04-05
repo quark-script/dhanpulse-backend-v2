@@ -257,6 +257,7 @@ class TestFeatureRegistry:
         registry = get_default_registry()
         names = registry.names()
         assert "technical" in names
+        assert "orb" in names
         assert "volume" in names
         assert "volatility" in names
         assert "vwap_features" in names

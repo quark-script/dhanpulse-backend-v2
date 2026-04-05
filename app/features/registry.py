@@ -48,6 +48,7 @@ def get_default_registry() -> FeatureRegistry:
     """Factory that returns registry with all standard features registered."""
     from app.features.context import ContextFeatures
     from app.features.cross_sectional import CrossSectionalFeatures
+    from app.features.orb import OpeningRangeFeatures
     from app.features.technical import TechnicalFeatures
     from app.features.time_features import TimeFeatures
     from app.features.volatility import VolatilityFeatures
@@ -56,6 +57,7 @@ def get_default_registry() -> FeatureRegistry:
 
     registry = FeatureRegistry()
     registry.register(TechnicalFeatures())
+    registry.register(OpeningRangeFeatures())
     registry.register(VolumeFeatures())
     registry.register(VolatilityFeatures())
     registry.register(VWAPFeatures())
