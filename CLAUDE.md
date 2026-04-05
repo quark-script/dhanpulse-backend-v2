@@ -98,9 +98,17 @@ tests/            pytest + pytest-asyncio
 
 ## Current Phase
 
-**Phase 0-1:** Setting up the new FastAPI project, Dhan API integration,
-cost model, data foundation. See `docs/IMPLEMENTATION_PLAN.md` for full
-phase breakdown.
+**Phases 0-3 complete.** Phase 4 (Strategy Expansion) is next.
+See `docs/IMPLEMENTATION_PLAN.md` for full phase breakdown.
+Issues tracked at: https://github.com/quark-script/dhanpulse-backend-v2/issues
+
+## Git Workflow
+
+**Branch naming:** `phase-N/short-description` (e.g., `phase-4/strategy-base`)
+**Commits:** Must reference issue numbers — `closes #21` or `refs #20`
+**Work order:** One issue at a time, in dependency order within each phase.
+**Need input?** Comment on the GitHub issue: `gh issue comment N --body "question"`
+**PRs:** One PR per issue or per logical group within a phase, merged to main.
 
 ## Old Codebase Reference
 
