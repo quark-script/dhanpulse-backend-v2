@@ -12,6 +12,7 @@ from app.indicators.macd import MACDIndicator
 from app.indicators.rsi import RSIIndicator
 from app.indicators.stochastic import StochasticIndicator
 from app.indicators.supertrend import SupertrendIndicator
+from app.indicators.volume_spike import VolumeSpikeIndicator
 from app.indicators.vwap import VWAPIndicator
 
 # Type alias for any indicator that matches IIndicator protocol
@@ -65,4 +66,5 @@ def get_default_registry() -> IndicatorRegistry:
     registry.register(SupertrendIndicator())
     registry.register(ATRIndicator())
     registry.register(StochasticIndicator())
+    registry.register(VolumeSpikeIndicator())
     return registry
