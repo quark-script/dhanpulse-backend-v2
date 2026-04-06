@@ -27,11 +27,12 @@ from app.strategies.base import BaseStrategy
 
 logger = structlog.get_logger(__name__)
 
-# Original TypeScript weights
+# Original TypeScript weights (all 5 indicators)
 DEFAULT_WEIGHTS: dict[str, float] = {
     "vwap": 1.5,
     "rsi_14": 1.0,
     "ema_9_21": 1.0,
+    "volume_spike": 1.5,
     "supertrend": 1.2,
 }
 DEFAULT_MIN_CONFIRMATIONS = 3

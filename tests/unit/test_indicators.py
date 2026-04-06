@@ -173,7 +173,7 @@ class TestIndicatorRegistry:
     def test_default_registry_has_all_indicators(self):
         registry = get_default_registry()
         names = registry.names()
-        assert len(names) == 9
+        assert len(names) == 10
         assert "rsi_14" in names
         assert "vwap" in names
         assert "macd" in names
@@ -199,7 +199,7 @@ class TestIndicatorRegistry:
         registry = get_default_registry()
         candles = _make_candles()
         signals = registry.get_all_signals(candles)
-        assert len(signals) == 9
+        assert len(signals) == 10
         for name, val in signals.items():
             assert -1.0 <= val <= 1.0, f"{name} signal {val} out of range"
 

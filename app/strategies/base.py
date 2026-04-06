@@ -123,15 +123,18 @@ class BaseStrategy:
         signals = self.generate_signals(candles, features)
 
         # Stamp symbol/stock_id on signals that don't have them
+        stamped: list[Signal] = []
         for sig in signals:
+            updates: dict[str, str] = {}
             if not sig.symbol and symbol:
-                sig.symbol = symbol
+                updates["symbol"] = symbol
             if not sig.stock_id and stock_id:
-                sig.stock_id = stock_id
+                updates["stock_id"] = stock_id
+            stamped.append(sig.model_copy(update=updates) if updates else sig)
 
         result = StrategyResult(
             strategy_id=StrategyId(self.strategy_id),
-            signals=signals,
+            signals=stamped,
             stocks_analyzed=1,
             signals_generated=len(signals),
         )

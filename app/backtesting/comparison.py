@@ -119,7 +119,7 @@ class StrategyComparator:
 
             try:
                 metrics = engine.run(candles, symbol=symbol, stock_id=stock_id)
-            except Exception:
+            except (ValueError, KeyError, RuntimeError, TypeError):
                 logger.exception(
                     "backtest_failed", strategy_id=strategy_id, symbol=symbol,
                 )

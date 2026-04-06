@@ -142,7 +142,7 @@ class BacktestEngine:
                     if len(open_trades) >= self._max_open_trades:
                         break
                     # Don't enter if too late in the day
-                    if candle_time and candle_time > self._strategy.config.latest_entry:
+                    if candle_time and candle_time >= self._strategy.config.latest_entry:
                         continue
 
                     trade = BacktestTrade(
@@ -242,97 +242,6 @@ class BacktestEngine:
             if trade.entry_price > 0 else 0.0
         )
 
-    # ── Metrics computation ──────────────────────────────────────────
-
-    def _compute_metrics(self, trades: list[BacktestTrade]) -> BacktestMetrics:
-        """Compute summary metrics from completed trades."""
-        metrics = BacktestMetrics(
-            strategy_id=self._strategy.strategy_id,
-            trades=trades,
-        )
-
-        if not trades:
-            return metrics
-
-        metrics.total_trades = len(trades)
-        metrics.winning_trades = sum(1 for t in trades if t.net_pnl > 0)
-        metrics.losing_trades = sum(1 for t in trades if t.net_pnl <= 0)
-        metrics.win_rate = (
-            metrics.winning_trades / metrics.total_trades * 100
-            if metrics.total_trades > 0 else 0.0
-        )
-
-        metrics.total_gross_pnl = sum(t.gross_pnl for t in trades)
-        metrics.total_net_pnl = sum(t.net_pnl for t in trades)
-        metrics.total_costs = sum(t.cost.total for t in trades if t.cost)
-
-        returns = [t.net_return_pct for t in trades]
-        metrics.avg_net_return_pct = sum(returns) / len(returns) if returns else 0.0
-        gross_returns = [t.gross_return_pct for t in trades]
-        metrics.avg_gross_return_pct = (
-            sum(gross_returns) / len(gross_returns) if gross_returns else 0.0
-        )
-
-        # Expectancy = average net return per trade
-        metrics.expectancy = metrics.avg_net_return_pct
-
-        # Profit factor
-        gross_wins = sum(t.net_pnl for t in trades if t.net_pnl > 0)
-        gross_losses = abs(sum(t.net_pnl for t in trades if t.net_pnl <= 0))
-        metrics.profit_factor = (
-            gross_wins / gross_losses if gross_losses > 0 else float("inf")
-        )
-
-        # Max drawdown (equity curve)
-        metrics.max_drawdown_pct = self._compute_max_drawdown(trades)
-
-        # Max consecutive losses
-        metrics.max_consecutive_losses = self._compute_max_consecutive_losses(trades)
-
-        # Approximate Sharpe (annualized assuming ~250 trading days)
-        if len(returns) > 1:
-            import numpy as np
-            ret_array = np.array(returns)
-            mean_ret = ret_array.mean()
-            std_ret = ret_array.std()
-            if std_ret > 0:
-                # Annualize: assume ~5 trades/day, 250 days
-                daily_sharpe = mean_ret / std_ret
-                metrics.sharpe_approx = round(daily_sharpe * (250 ** 0.5), 2)
-
-        return metrics
-
-    def _compute_max_drawdown(self, trades: list[BacktestTrade]) -> float:
-        """Compute max drawdown as percentage from equity curve."""
-        if not trades:
-            return 0.0
-
-        equity = 0.0
-        peak = 0.0
-        max_dd = 0.0
-
-        for trade in trades:
-            equity += trade.net_pnl
-            peak = max(peak, equity)
-            dd = peak - equity
-            max_dd = max(max_dd, dd)
-
-        # Express as percentage of peak (or initial if peak is 0)
-        if peak > 0:
-            return round(max_dd / peak * 100, 2)
-        return 0.0
-
-    def _compute_max_consecutive_losses(self, trades: list[BacktestTrade]) -> int:
-        current_streak = 0
-        max_streak = 0
-        for trade in trades:
-            if trade.net_pnl <= 0:
-                current_streak += 1
-                max_streak = max(max_streak, current_streak)
-            else:
-                current_streak = 0
-        return max_streak
-
     # ── Helpers ──────────────────────────────────────────────────────
 
     def _extract_time(self, candle: pd.Series) -> time | None:
@@ -350,3 +259,112 @@ class BacktestEngine:
             if isinstance(ts, (datetime, pd.Timestamp)):
                 return ts if isinstance(ts, datetime) else ts.to_pydatetime()
         return datetime.now()
+
+    # ── Metrics computation ──────────────────────────────────────────
+
+    def _compute_metrics(self, trades: list[BacktestTrade]) -> BacktestMetrics:
+        return compute_metrics(trades, self._strategy.strategy_id)
+
+
+def compute_metrics(trades: list[BacktestTrade], strategy_id: str = "") -> BacktestMetrics:
+    """Compute summary metrics from completed trades.
+
+    Standalone function so it can be reused by walk-forward runner.
+    """
+    metrics = BacktestMetrics(
+        strategy_id=strategy_id,
+        trades=trades,
+    )
+
+    if not trades:
+        return metrics
+
+    metrics.total_trades = len(trades)
+    metrics.winning_trades = sum(1 for t in trades if t.net_pnl > 0)
+    metrics.losing_trades = sum(1 for t in trades if t.net_pnl < 0)
+    metrics.win_rate = (
+        metrics.winning_trades / metrics.total_trades * 100
+        if metrics.total_trades > 0 else 0.0
+    )
+
+    metrics.total_gross_pnl = sum(t.gross_pnl for t in trades)
+    metrics.total_net_pnl = sum(t.net_pnl for t in trades)
+    metrics.total_costs = sum(t.cost.total for t in trades if t.cost)
+
+    returns = [t.net_return_pct for t in trades]
+    metrics.avg_net_return_pct = sum(returns) / len(returns) if returns else 0.0
+    gross_returns = [t.gross_return_pct for t in trades]
+    metrics.avg_gross_return_pct = (
+        sum(gross_returns) / len(gross_returns) if gross_returns else 0.0
+    )
+
+    # Expectancy = average net PnL per trade (currency, not percentage)
+    metrics.expectancy = metrics.total_net_pnl / metrics.total_trades
+
+    # Profit factor
+    net_wins = sum(t.net_pnl for t in trades if t.net_pnl > 0)
+    net_losses = abs(sum(t.net_pnl for t in trades if t.net_pnl < 0))
+    metrics.profit_factor = (
+        net_wins / net_losses if net_losses > 0 else float("inf")
+    )
+
+    # Max drawdown (equity curve)
+    metrics.max_drawdown_pct = _compute_max_drawdown(trades)
+
+    # Max consecutive losses
+    metrics.max_consecutive_losses = _compute_max_consecutive_losses(trades)
+
+    # Approximate Sharpe (annualized, 252 trading days)
+    if len(returns) > 1:
+        import numpy as np
+        ret_array = np.array(returns)
+        mean_ret = ret_array.mean()
+        std_ret = ret_array.std(ddof=1)
+        if std_ret > 0:
+            per_trade_sharpe = mean_ret / std_ret
+            metrics.sharpe_approx = round(per_trade_sharpe * (252 ** 0.5), 2)
+
+    return metrics
+
+
+def _compute_max_drawdown(trades: list[BacktestTrade]) -> float:
+    """Compute max drawdown as percentage from equity curve.
+
+    Uses initial capital as reference when equity never goes positive.
+    """
+    if not trades:
+        return 0.0
+
+    # Use average trade value as reference capital
+    initial_capital = sum(
+        t.entry_price * t.quantity for t in trades
+    ) / len(trades)
+
+    equity = 0.0
+    peak = 0.0
+    max_dd = 0.0
+
+    for trade in trades:
+        equity += trade.net_pnl
+        peak = max(peak, equity)
+        dd = peak - equity
+        max_dd = max(max_dd, dd)
+
+    if max_dd == 0:
+        return 0.0
+
+    # Express as percentage of peak, or initial capital if peak is 0
+    reference = peak if peak > 0 else initial_capital
+    return round(max_dd / reference * 100, 2)
+
+
+def _compute_max_consecutive_losses(trades: list[BacktestTrade]) -> int:
+    current_streak = 0
+    max_streak = 0
+    for trade in trades:
+        if trade.net_pnl < 0:
+            current_streak += 1
+            max_streak = max(max_streak, current_streak)
+        else:
+            current_streak = 0
+    return max_streak
