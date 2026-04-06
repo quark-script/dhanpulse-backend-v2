@@ -88,7 +88,7 @@ class TestStrategyComparator:
         assert len(df) == 4
         assert "Strategy" in df.columns
         assert "Win Rate %" in df.columns
-        assert "Expectancy %" in df.columns
+        assert "Expectancy" in df.columns
         assert "+EV" in df.columns
 
     def test_summary_string(self):

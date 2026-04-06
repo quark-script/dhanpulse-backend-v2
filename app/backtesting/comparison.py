@@ -59,7 +59,7 @@ class ComparisonResult:
                 "Max DD %": round(r.max_drawdown_pct, 2),
                 "Max Consec Loss": r.max_consecutive_losses,
                 "Sharpe": r.sharpe_approx,
-                "Expectancy %": round(r.expectancy, 4),
+                "Expectancy": round(r.expectancy, 2),
                 "+EV": "Yes" if r.positive_expectancy else "No",
             }
             for r in self.rows
