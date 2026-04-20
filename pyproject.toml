@@ -88,7 +88,15 @@ warn_unused_configs = true
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["pandas_ta.*", "slowapi.*", "secure.*"]
+module = [
+    "pandas_ta.*",
+    "slowapi.*",
+    "secure.*",
+    "sklearn.*",
+    "lightgbm.*",
+    "joblib.*",
+    "mlflow.*",
+]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
