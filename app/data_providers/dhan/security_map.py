@@ -100,7 +100,7 @@ NIFTY_50_STOCKS: dict[str, SecurityInfo] = {
         "1922", "KOTAKBANK", "NSE_EQ", "EQUITY", "Kotak Mahindra Bank"
     ),
     "LT": SecurityInfo("11483", "LT", "NSE_EQ", "EQUITY", "Larsen & Toubro"),
-    "LTIM": SecurityInfo("17818", "LTM", "NSE_EQ", "EQUITY", "LTIMindtree"),
+    "LTIM": SecurityInfo("17818", "LTIM", "NSE_EQ", "EQUITY", "LTIMindtree"),
     "M&M": SecurityInfo("2031", "M&M", "NSE_EQ", "EQUITY", "Mahindra & Mahindra"),
     "MARUTI": SecurityInfo("10999", "MARUTI", "NSE_EQ", "EQUITY", "Maruti Suzuki"),
     "NESTLEIND": SecurityInfo("17963", "NESTLEIND", "NSE_EQ", "EQUITY", "Nestle India"),

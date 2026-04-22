@@ -52,14 +52,25 @@ class CandleRepository(BaseRepository[CandleModel]):
         result = await self.session.execute(stmt)
         return list(result.scalars().all())
 
-    async def bulk_upsert(self, candles: list[dict]) -> int:
-        """Insert candles, skip on conflict (stock_id + timestamp + interval)."""
+    async def bulk_upsert(self, candles: list[dict[str, object]]) -> int:
+        """Insert candles, skip on conflict (stock_id + timestamp).
+
+        Batches inserts to stay under asyncpg's 32767-parameter limit
+        (each row has ~9 columns; batch of 2000 rows uses ~18000 params).
+        """
         if not candles:
             return 0
-        stmt = insert(CandleModel).values(candles)
-        stmt = stmt.on_conflict_do_nothing(
-            constraint="candles_stock_id_timestamp_key"
-        )
-        result = await self.session.execute(stmt)
+
+        batch_size = 2000
+        total = 0
+        for i in range(0, len(candles), batch_size):
+            batch = candles[i : i + batch_size]
+            stmt = insert(CandleModel).values(batch)
+            stmt = stmt.on_conflict_do_nothing(
+                constraint="candles_stock_id_timestamp_key"
+            )
+            result = await self.session.execute(stmt)
+            total += result.rowcount or 0  # type: ignore[attr-defined]
+
         await self.session.flush()
-        return result.rowcount  # type: ignore[return-value]
+        return total
