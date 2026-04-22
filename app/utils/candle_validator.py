@@ -1,22 +1,33 @@
 """OHLCV candle validation — reject bad data before storing."""
 
+import math
+
 from app.domain.candle import OHLCVData
+
+
+def _lt(a: float, b: float) -> bool:
+    # rel_tol covers large index values; abs_tol of 1 paisa covers equity ticks.
+    return a < b and not math.isclose(a, b, rel_tol=1e-6, abs_tol=0.01)
+
+
+def _gt(a: float, b: float) -> bool:
+    return a > b and not math.isclose(a, b, rel_tol=1e-6, abs_tol=0.01)
 
 
 def validate_candle(candle: OHLCVData) -> list[str]:
     """Validate a single candle. Returns list of error messages (empty = valid)."""
     errors: list[str] = []
 
-    # OHLC relationship checks
-    if candle.high < candle.low:
+    # OHLC relationship checks (tolerant of float32/float64 roundoff from provider)
+    if _lt(candle.high, candle.low):
         errors.append(f"high ({candle.high}) < low ({candle.low})")
-    if candle.high < candle.open:
+    if _lt(candle.high, candle.open):
         errors.append(f"high ({candle.high}) < open ({candle.open})")
-    if candle.high < candle.close:
+    if _lt(candle.high, candle.close):
         errors.append(f"high ({candle.high}) < close ({candle.close})")
-    if candle.low > candle.open:
+    if _gt(candle.low, candle.open):
         errors.append(f"low ({candle.low}) > open ({candle.open})")
-    if candle.low > candle.close:
+    if _gt(candle.low, candle.close):
         errors.append(f"low ({candle.low}) > close ({candle.close})")
 
     # Non-negative checks
