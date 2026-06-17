@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+from typing import Any
 import logging
 import time
 from datetime import datetime, timedelta
@@ -43,10 +44,21 @@ from app.ml.dataset.signal_dataset import (  # noqa: E402
     SignalDatasetConfig,
 )
 from app.ml.dataset.splitter import WalkForwardSplitter  # noqa: E402
+from app.ml.experiments.signal_classifier_experiment import (  # noqa: E402
+    ExperimentConfig,
+    SignalClassifierExperiment,
+)
 from app.ml.models.lgbm_classifier import LGBMParams  # noqa: E402
 from app.ml.training.signal_classifier_trainer import (  # noqa: E402
     SignalClassifierTrainer,
+    TrainingResult,
 )
+
+TUNING_GRID: list[dict[str, float | int]] = [
+    {"learning_rate": lr, "num_leaves": nl}
+    for lr in (0.03, 0.05, 0.08)
+    for nl in (15, 31, 63)
+]
 
 logger = structlog.get_logger(__name__)
 
@@ -104,6 +116,11 @@ def parse_args() -> argparse.Namespace:
         default=0.0,
         help="Label threshold: net_return_pct must exceed this to count as a win (default: 0.0)",
     )
+    parser.add_argument(
+        "--tune",
+        action="store_true",
+        help="Run a learning_rate x num_leaves grid search instead of a single training run",
+    )
     return parser.parse_args()
 
 
@@ -160,21 +177,7 @@ def build_dataset(
     return builder.build_from_multiple(candles_by_symbol)
 
 
-def train(
-    df: pd.DataFrame,
-    train_days: int,
-    val_days: int,
-    n_estimators: int,
-) -> None:
-    splitter = WalkForwardSplitter(
-        train_days=train_days, val_days=val_days, purge_days=1
-    )
-    trainer = SignalClassifierTrainer(
-        splitter=splitter,
-        params=LGBMParams(n_estimators=n_estimators),
-    )
-    result = trainer.train(df)
-
+def _print_result(result: TrainingResult) -> None:
     print()
     print("=" * 60)
     print("Walk-forward results")
@@ -204,6 +207,70 @@ def train(
     for name, gain in top.items():
         print(f"  {name:<30s} {gain:>10.2f}")
     print("=" * 60)
+
+
+def train(
+    df: pd.DataFrame,
+    train_days: int,
+    val_days: int,
+    n_estimators: int,
+    min_profit_pct: float,
+) -> None:
+    splitter = WalkForwardSplitter(
+        train_days=train_days, val_days=val_days, purge_days=1
+    )
+    trainer = SignalClassifierTrainer(
+        splitter=splitter,
+        params=LGBMParams(n_estimators=n_estimators),
+    )
+    experiment = SignalClassifierExperiment(
+        trainer=trainer,
+        config=ExperimentConfig(
+            tags={"min_profit_pct": str(min_profit_pct)},
+        ),
+    )
+    run_id, result = experiment.run(df)
+    print(f"MLflow run_id: {run_id}")
+    _print_result(result)
+
+
+def tune(
+    df: pd.DataFrame,
+    train_days: int,
+    val_days: int,
+    n_estimators: int,
+    min_profit_pct: float,
+) -> None:
+    """Grid search learning_rate x num_leaves, logging each run to MLflow."""
+    splitter = WalkForwardSplitter(
+        train_days=train_days, val_days=val_days, purge_days=1
+    )
+    grid_results: list[dict[str, Any]] = []
+
+    for i, overrides in enumerate(TUNING_GRID, start=1):
+        params = LGBMParams(n_estimators=n_estimators, **overrides)
+        trainer = SignalClassifierTrainer(splitter=splitter, params=params)
+        experiment = SignalClassifierExperiment(
+            trainer=trainer,
+            config=ExperimentConfig(
+                run_name=f"tune_{i}_lr{overrides['learning_rate']}_nl{overrides['num_leaves']}",
+                tags={"grid_search": "true", "min_profit_pct": str(min_profit_pct)},
+            ),
+        )
+        run_id, result = experiment.run(df)
+        mean_auc = result.summary()["mean_auc"]
+        grid_results.append({"run_id": run_id, "mean_auc": mean_auc, **overrides})
+        print(
+            f"  [{i}/{len(TUNING_GRID)}] learning_rate={overrides['learning_rate']} "
+            f"num_leaves={overrides['num_leaves']} -> mean_auc={mean_auc:.4f}"
+        )
+
+    best = max(grid_results, key=lambda r: r["mean_auc"])
+    print()
+    print(
+        f"Best: learning_rate={best['learning_rate']} num_leaves={best['num_leaves']} "
+        f"mean_auc={best['mean_auc']:.4f} (run_id={best['run_id']})"
+    )
 
 
 async def main() -> None:
@@ -256,12 +323,22 @@ async def main() -> None:
         raise SystemExit("Dataset is empty — strategies produced no signals")
 
     t2 = time.monotonic()
-    train(
-        dataset,
-        train_days=args.train_days,
-        val_days=args.val_days,
-        n_estimators=args.n_estimators,
-    )
+    if args.tune:
+        tune(
+            dataset,
+            train_days=args.train_days,
+            val_days=args.val_days,
+            n_estimators=args.n_estimators,
+            min_profit_pct=args.min_profit_pct,
+        )
+    else:
+        train(
+            dataset,
+            train_days=args.train_days,
+            val_days=args.val_days,
+            n_estimators=args.n_estimators,
+            min_profit_pct=args.min_profit_pct,
+        )
     logger.info("training_done", elapsed_s=round(time.monotonic() - t2, 1))
     logger.info("total_done", elapsed_s=round(time.monotonic() - t0, 1))
 
