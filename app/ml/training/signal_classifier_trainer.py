@@ -76,7 +76,8 @@ class TrainingResult:
     """Aggregated output from walk-forward training."""
 
     folds: list[FoldResult]
-    oof_predictions: pd.DataFrame  # columns: index, timestamp, y_true, y_pred, y_cal
+    oof_predictions: pd.DataFrame  # columns: index, timestamp, y_true, y_pred, y_cal,
+    # net_return_pct, strategy_id, symbol, direction
     calibrator: IsotonicRegression | None
     feature_importance_mean: pd.Series
     feature_importance_std: pd.Series
@@ -203,13 +204,18 @@ class SignalClassifierTrainer:
             importances.append(model.feature_importance("gain"))
 
             for position, original_idx in enumerate(val_idx):
+                row = df.iloc[original_idx]
                 oof_records.append(
                     {
                         "index": int(original_idx),
-                        TIMESTAMP_COLUMN: df.iloc[original_idx][TIMESTAMP_COLUMN],
+                        TIMESTAMP_COLUMN: row[TIMESTAMP_COLUMN],
                         "y_true": int(y_val.iloc[position]),
                         "y_pred": float(y_pred[position]),
                         "fold": fold_idx,
+                        "net_return_pct": float(row["net_return_pct"]),
+                        "strategy_id": row["strategy_id"],
+                        "symbol": row["symbol"],
+                        "direction": row["direction"],
                     }
                 )
 
