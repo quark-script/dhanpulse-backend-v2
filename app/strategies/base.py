@@ -94,13 +94,16 @@ class BaseStrategy:
         return True
 
     def generate_signals(
-        self, candles: pd.DataFrame, features: pd.DataFrame | None = None
+        self,
+        candles: pd.DataFrame,
+        features: pd.DataFrame | None = None,
+        precomputed_indicators: pd.DataFrame | None = None,
     ) -> list[Signal]:
         """Generate signals with validation, indicator computation, and filtering."""
         if not self.validate_candles(candles):
             return []
 
-        indicators = self._compute_indicators(candles)
+        indicators = precomputed_indicators if precomputed_indicators is not None else self._compute_indicators(candles)
         raw_signals = self._generate(candles, indicators, features)
 
         # Filter by allowed directions

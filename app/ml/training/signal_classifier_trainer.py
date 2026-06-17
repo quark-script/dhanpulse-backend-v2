@@ -35,6 +35,7 @@ logger = structlog.get_logger(__name__)
 
 LABEL_COLUMN = "label"
 TIMESTAMP_COLUMN = "timestamp"
+CATEGORICAL_COLUMNS = ("strategy_id", "direction")
 
 
 @dataclass
@@ -106,6 +107,8 @@ class SignalClassifierTrainer:
         compute_permutation_importance: bool = False,
         permutation_repeats: int = 5,
         random_state: int = 42,
+        early_stopping_rounds: int | None = 30,
+        early_stop_frac: float = 0.15,
     ) -> None:
         self._splitter = splitter or WalkForwardSplitter()
         self._params = params or LGBMParams()
@@ -113,15 +116,24 @@ class SignalClassifierTrainer:
         self._do_permutation = compute_permutation_importance
         self._perm_repeats = permutation_repeats
         self._random_state = random_state
+        self._early_stopping_rounds = early_stopping_rounds
+        self._early_stop_frac = early_stop_frac
 
     def feature_columns(self, df: pd.DataFrame) -> list[str]:
-        """Feature columns = everything except metadata and label."""
-        exclude = set(META_COLUMNS) | {LABEL_COLUMN}
-        return [
+        """Feature columns = numeric columns plus categorical signal context.
+
+        strategy_id and direction are excluded from META_COLUMNS' exclusion
+        so the model can learn strategy-specific feature interactions
+        instead of treating all strategies' signals identically.
+        """
+        exclude = (set(META_COLUMNS) | {LABEL_COLUMN}) - set(CATEGORICAL_COLUMNS)
+        categorical = [c for c in CATEGORICAL_COLUMNS if c in df.columns]
+        numeric = [
             c
             for c in df.columns
-            if c not in exclude and pd.api.types.is_numeric_dtype(df[c])
+            if c not in exclude and c not in categorical and pd.api.types.is_numeric_dtype(df[c])
         ]
+        return categorical + numeric
 
     def train(self, df: pd.DataFrame) -> TrainingResult:
         """Run walk-forward training and return aggregated result."""
@@ -137,7 +149,13 @@ class SignalClassifierTrainer:
         if not feature_cols:
             raise ValueError("No numeric feature columns found")
 
-        x_all = df[feature_cols].astype(float).fillna(0.0)
+        cat_cols = [c for c in CATEGORICAL_COLUMNS if c in feature_cols]
+        num_cols = [c for c in feature_cols if c not in cat_cols]
+
+        x_all = df[feature_cols].copy()
+        x_all[num_cols] = x_all[num_cols].astype(float).fillna(0.0)
+        for c in cat_cols:
+            x_all[c] = x_all[c].astype("category")
         y_all = df[LABEL_COLUMN].astype(int)
 
         splits = self._splitter.split(df, timestamp_col=TIMESTAMP_COLUMN)
@@ -164,7 +182,13 @@ class SignalClassifierTrainer:
                 continue
 
             model = SignalClassifier(params=self._params)
-            model.fit(x_train, y_train)
+            x_fit, y_fit, eval_set = self._carve_eval_tail(x_train, y_train)
+            model.fit(
+                x_fit,
+                y_fit,
+                eval_set=eval_set,
+                early_stopping_rounds=self._early_stopping_rounds if eval_set else None,
+            )
             y_pred = model.predict_proba(x_val)
 
             fold = self._evaluate_fold(
@@ -203,7 +227,14 @@ class SignalClassifierTrainer:
             importances, feature_cols
         )
 
-        final_model = SignalClassifier(params=self._params).fit(x_all, y_all)
+        x_fit_final, y_fit_final, eval_set_final = self._carve_eval_tail(x_all, y_all)
+        final_model = SignalClassifier(params=self._params)
+        final_model.fit(
+            x_fit_final,
+            y_fit_final,
+            eval_set=eval_set_final,
+            early_stopping_rounds=self._early_stopping_rounds if eval_set_final else None,
+        )
         perm_imp = None
         if self._do_permutation:
             perm_imp = self._permutation_importance(final_model, x_all, y_all)
@@ -217,6 +248,27 @@ class SignalClassifierTrainer:
             permutation_importance=perm_imp,
             final_model=final_model,
         )
+
+    def _carve_eval_tail(
+        self, x_train: pd.DataFrame, y_train: pd.Series
+    ) -> tuple[pd.DataFrame, pd.Series, tuple[pd.DataFrame, pd.Series] | None]:
+        """Split off a chronological tail of the training window for early stopping.
+
+        Keeps the eval signal in-time (no shuffling) and never touches the
+        fold's actual validation set, so early stopping can't leak into the
+        reported walk-forward metrics.
+        """
+        if self._early_stopping_rounds is None:
+            return x_train, y_train, None
+
+        n_train = len(x_train)
+        cut = int(n_train * (1 - self._early_stop_frac))
+        x_fit, y_fit = x_train.iloc[:cut], y_train.iloc[:cut]
+        x_eval, y_eval = x_train.iloc[cut:], y_train.iloc[cut:]
+
+        if len(x_eval) == 0 or y_fit.nunique() < 2 or y_eval.nunique() < 2:
+            return x_train, y_train, None
+        return x_fit, y_fit, (x_eval, y_eval)
 
     def _evaluate_fold(
         self,

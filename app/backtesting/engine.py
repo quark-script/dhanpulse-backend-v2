@@ -124,10 +124,18 @@ class BacktestEngine:
         open_trades: list[BacktestTrade] = []
         warmup = self._strategy.config.warmup_candles
 
+        # Pre-compute indicators once on full dataset — O(n) instead of O(n²).
+        # Slice per iteration so each call to generate_signals gets the correct
+        # historical view without recomputing from scratch.
+        full_indicators = self._strategy._compute_indicators(candles)
+        max_lookback = max(warmup * 4, 200)
+
         for i in range(warmup, len(candles)):
             current_candle = candles.iloc[i]
             candle_time = self._extract_time(current_candle)
-            window = candles.iloc[: i + 1]
+            start = max(0, i + 1 - max_lookback)
+            window = candles.iloc[start : i + 1]
+            window_indicators = full_indicators.iloc[start : i + 1]
 
             # Step 1: Check exits on open trades
             closed = self._check_exits(open_trades, current_candle, candle_time)
@@ -137,7 +145,7 @@ class BacktestEngine:
 
             # Step 2: Generate new signals (only if we have capacity)
             if len(open_trades) < self._max_open_trades:
-                signals = self._strategy.generate_signals(window)
+                signals = self._strategy.generate_signals(window, precomputed_indicators=window_indicators)
                 for signal in signals:
                     if len(open_trades) >= self._max_open_trades:
                         break

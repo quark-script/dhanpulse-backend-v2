@@ -20,7 +20,7 @@ IntArray = np.ndarray[Any, np.dtype[np.int64]]
 class LGBMParams:
     """LightGBM hyperparameters with sensible defaults for small datasets."""
 
-    n_estimators: int = 300
+    n_estimators: int = 1500
     learning_rate: float = 0.05
     num_leaves: int = 31
     max_depth: int = -1
@@ -67,11 +67,25 @@ class SignalClassifier:
         self,
         x: pd.DataFrame,
         y: pd.Series | FloatArray | IntArray,
+        eval_set: tuple[pd.DataFrame, pd.Series | FloatArray | IntArray] | None = None,
+        early_stopping_rounds: int | None = None,
     ) -> SignalClassifier:
-        """Train on feature matrix x and binary labels y."""
+        """Train on feature matrix x and binary labels y.
+
+        If eval_set is given, stops adding trees once validation loss
+        stops improving for early_stopping_rounds — caps overfitting from
+        a fixed large n_estimators.
+        """
+        import lightgbm as lgb
+
         self.feature_names = list(x.columns)
         self._model = LGBMClassifier(**self.params.to_dict())
-        self._model.fit(x, y)
+        callbacks = None
+        fit_kwargs: dict[str, Any] = {}
+        if eval_set is not None and early_stopping_rounds is not None:
+            fit_kwargs["eval_set"] = [eval_set]
+            callbacks = [lgb.early_stopping(early_stopping_rounds, verbose=False)]
+        self._model.fit(x, y, callbacks=callbacks, **fit_kwargs)
         return self
 
     def predict_proba(self, x: pd.DataFrame) -> FloatArray:
