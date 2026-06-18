@@ -41,6 +41,7 @@ ml = [
     "pandas-ta>=0.3",
     "lightgbm>=4.5",
     "xgboost>=2.1",
+    "catboost>=1.2",
     "scikit-learn>=1.5",
     "mlflow>=2.16",
 ]
@@ -93,7 +94,10 @@ module = [
     "slowapi.*",
     "secure.*",
     "sklearn.*",
+    "scipy.*",
     "lightgbm.*",
+    "xgboost.*",
+    "catboost.*",
     "joblib.*",
     "mlflow.*",
 ]

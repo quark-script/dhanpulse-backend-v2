@@ -13,7 +13,10 @@ Designed to be the Phase 5 reference pipeline for issue #26:
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any, Protocol
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 import numpy as np
 import pandas as pd
@@ -30,12 +33,32 @@ from sklearn.metrics import (
 from app.ml.dataset.signal_dataset import META_COLUMNS
 from app.ml.dataset.splitter import WalkForwardSplitter
 from app.ml.models.lgbm_classifier import LGBMParams, SignalClassifier
+from app.ml.training.feature_columns import CATEGORICAL_COLUMNS, select_feature_columns
 
 logger = structlog.get_logger(__name__)
 
 LABEL_COLUMN = "label"
 TIMESTAMP_COLUMN = "timestamp"
-CATEGORICAL_COLUMNS = ("strategy_id", "direction")
+
+
+class BinaryScorer(Protocol):
+    """Common shape implemented by SignalClassifier and the XGBoost/CatBoost/
+    ensemble wrappers (#28) — lets SignalClassifierTrainer's walk-forward CV
+    harness drive any of them interchangeably."""
+
+    feature_names: list[str]
+
+    def fit(
+        self,
+        x: pd.DataFrame,
+        y: pd.Series,
+        eval_set: tuple[pd.DataFrame, pd.Series] | None = None,
+        early_stopping_rounds: int | None = None,
+    ) -> BinaryScorer: ...
+
+    def predict_proba(self, x: pd.DataFrame) -> np.ndarray[Any, np.dtype[np.float64]]: ...
+
+    def feature_importance(self, importance_type: str = "gain") -> pd.Series: ...
 
 
 @dataclass
@@ -82,7 +105,7 @@ class TrainingResult:
     feature_importance_mean: pd.Series
     feature_importance_std: pd.Series
     permutation_importance: pd.Series | None
-    final_model: SignalClassifier | None
+    final_model: BinaryScorer | None
 
     def summary(self) -> dict[str, float]:
         if not self.folds:
@@ -110,6 +133,7 @@ class SignalClassifierTrainer:
         random_state: int = 42,
         early_stopping_rounds: int | None = 30,
         early_stop_frac: float = 0.15,
+        model_factory: Callable[[], BinaryScorer] | None = None,
     ) -> None:
         self._splitter = splitter or WalkForwardSplitter()
         self._params = params or LGBMParams()
@@ -119,22 +143,11 @@ class SignalClassifierTrainer:
         self._random_state = random_state
         self._early_stopping_rounds = early_stopping_rounds
         self._early_stop_frac = early_stop_frac
+        self._model_factory = model_factory or (lambda: SignalClassifier(params=self._params))
 
     def feature_columns(self, df: pd.DataFrame) -> list[str]:
-        """Feature columns = numeric columns plus categorical signal context.
-
-        strategy_id and direction are excluded from META_COLUMNS' exclusion
-        so the model can learn strategy-specific feature interactions
-        instead of treating all strategies' signals identically.
-        """
-        exclude = (set(META_COLUMNS) | {LABEL_COLUMN}) - set(CATEGORICAL_COLUMNS)
-        categorical = [c for c in CATEGORICAL_COLUMNS if c in df.columns]
-        numeric = [
-            c
-            for c in df.columns
-            if c not in exclude and c not in categorical and pd.api.types.is_numeric_dtype(df[c])
-        ]
-        return categorical + numeric
+        """Feature columns = numeric columns plus categorical signal context."""
+        return select_feature_columns(df, META_COLUMNS, LABEL_COLUMN)
 
     def train(self, df: pd.DataFrame) -> TrainingResult:
         """Run walk-forward training and return aggregated result."""
@@ -182,7 +195,7 @@ class SignalClassifierTrainer:
                 )
                 continue
 
-            model = SignalClassifier(params=self._params)
+            model = self._model_factory()
             x_fit, y_fit, eval_set = self._carve_eval_tail(x_train, y_train)
             model.fit(
                 x_fit,
@@ -234,7 +247,7 @@ class SignalClassifierTrainer:
         )
 
         x_fit_final, y_fit_final, eval_set_final = self._carve_eval_tail(x_all, y_all)
-        final_model = SignalClassifier(params=self._params)
+        final_model = self._model_factory()
         final_model.fit(
             x_fit_final,
             y_fit_final,
@@ -283,7 +296,7 @@ class SignalClassifierTrainer:
         y_val: pd.Series,
         y_pred: np.ndarray[Any, np.dtype[np.float64]],
         val_idx: list[int],
-        model: SignalClassifier,
+        model: BinaryScorer,
     ) -> FoldResult:
         auc = None
         if y_val.nunique() >= 2:
@@ -346,12 +359,12 @@ class SignalClassifierTrainer:
 
     def _permutation_importance(
         self,
-        model: SignalClassifier,
+        model: BinaryScorer,
         x: pd.DataFrame,
         y: pd.Series,
     ) -> pd.Series:
         class _Estimator:
-            def __init__(self, inner: SignalClassifier) -> None:
+            def __init__(self, inner: BinaryScorer) -> None:
                 self._inner = inner
 
             def fit(self, *_: Any, **__: Any) -> _Estimator:
