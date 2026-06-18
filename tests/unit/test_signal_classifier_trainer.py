@@ -93,7 +93,11 @@ class TestSignalClassifierTrainer:
         result = trainer.train(df)
         assert result.final_model is not None
         feature_cols = trainer.feature_columns(df)
-        proba = result.final_model.predict_proba(df[feature_cols].astype(float))
+        x = df[feature_cols].copy()
+        for col in ("strategy_id", "direction"):
+            if col in x.columns:
+                x[col] = x[col].astype("category")
+        proba = result.final_model.predict_proba(x)
         assert proba.shape == (len(df),)
 
     def test_calibrator_produces_valid_probabilities(self):
@@ -114,7 +118,7 @@ class TestSignalClassifierTrainer:
             params=LGBMParams(n_estimators=30),
         )
         result = trainer.train(df)
-        assert set(result.feature_importance_mean.index) == {"f1", "f2", "noise"}
+        assert {"f1", "f2", "noise"} <= set(result.feature_importance_mean.index)
 
     def test_empty_dataset_raises(self):
         trainer = SignalClassifierTrainer()

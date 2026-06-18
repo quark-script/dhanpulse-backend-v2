@@ -18,6 +18,8 @@ from datetime import datetime, time
 import pandas as pd
 import structlog
 
+from app.backtesting.position_sizing import PositionSizer
+from app.backtesting.slippage import NoSlippage, SlippageModel
 from app.domain.enums import DirectionType, OrderSide, StrategyId
 from app.domain.portfolio import Trade
 from app.domain.strategy import StrategyResult
@@ -50,6 +52,7 @@ class BacktestTrade:
     net_pnl: float = 0.0
     gross_return_pct: float = 0.0
     net_return_pct: float = 0.0
+    sector: str = ""
 
     @property
     def is_open(self) -> bool:
@@ -93,11 +96,17 @@ class BacktestEngine:
         quantity: int = DEFAULT_QUANTITY,
         max_open_trades: int = 1,
         force_exit_time: time = FORCE_EXIT_TIME,
+        slippage_model: SlippageModel | None = None,
+        sizer: PositionSizer | None = None,
+        initial_capital: float = 1_000_000.0,
     ) -> None:
         self._strategy = strategy
         self._quantity = quantity
         self._max_open_trades = max_open_trades
         self._force_exit_time = force_exit_time
+        self._slippage = slippage_model or NoSlippage()
+        self._sizer = sizer
+        self._capital = initial_capital
         self._log = logger.bind(strategy_id=strategy.strategy_id)
 
     def run(
@@ -153,15 +162,32 @@ class BacktestEngine:
                     if candle_time and candle_time >= self._strategy.config.latest_entry:
                         continue
 
+                    quantity = (
+                        self._sizer.size(self._capital, signal.entry_price, signal.stop_loss)
+                        if self._sizer is not None
+                        else self._quantity
+                    )
+                    if quantity <= 0:
+                        continue
+
+                    fill_price = self._slippage.apply(
+                        signal.entry_price,
+                        signal.direction,
+                        is_entry=True,
+                        candle_volume=float(current_candle.get("volume", 0.0)),
+                        quantity=quantity,
+                        candle_time=candle_time,
+                    )
+
                     trade = BacktestTrade(
                         symbol=symbol,
                         direction=signal.direction,
                         strategy_id=self._strategy.strategy_id,
-                        entry_price=signal.entry_price,
+                        entry_price=fill_price,
                         entry_time=self._extract_datetime(current_candle),
                         stop_loss=signal.stop_loss,
                         target_price=signal.target_price,
-                        quantity=self._quantity,
+                        quantity=quantity,
                     )
                     open_trades.append(trade)
 
@@ -171,6 +197,7 @@ class BacktestEngine:
             self._close_trade(
                 trade, last_candle["close"],
                 self._extract_datetime(last_candle), "end_of_data",
+                candle=last_candle,
             )
             trades.append(trade)
 
@@ -191,29 +218,29 @@ class BacktestEngine:
         for trade in open_trades:
             # Force exit at end of day
             if candle_time and candle_time >= self._force_exit_time:
-                self._close_trade(trade, candle["close"], ts, "force_exit")
+                self._close_trade(trade, candle["close"], ts, "force_exit", candle=candle)
                 closed.append(trade)
                 continue
 
             # Stop loss hit
             if trade.stop_loss is not None:
                 if (trade.direction == DirectionType.LONG and candle["low"] <= trade.stop_loss):
-                    self._close_trade(trade, trade.stop_loss, ts, "stop_loss")
+                    self._close_trade(trade, trade.stop_loss, ts, "stop_loss", candle=candle)
                     closed.append(trade)
                     continue
                 if (trade.direction == DirectionType.SHORT and candle["high"] >= trade.stop_loss):
-                    self._close_trade(trade, trade.stop_loss, ts, "stop_loss")
+                    self._close_trade(trade, trade.stop_loss, ts, "stop_loss", candle=candle)
                     closed.append(trade)
                     continue
 
             # Target hit
             if trade.target_price is not None:
                 if (trade.direction == DirectionType.LONG and candle["high"] >= trade.target_price):
-                    self._close_trade(trade, trade.target_price, ts, "target")
+                    self._close_trade(trade, trade.target_price, ts, "target", candle=candle)
                     closed.append(trade)
                     continue
                 if (trade.direction == DirectionType.SHORT and candle["low"] <= trade.target_price):
-                    self._close_trade(trade, trade.target_price, ts, "target")
+                    self._close_trade(trade, trade.target_price, ts, "target", candle=candle)
                     closed.append(trade)
                     continue
 
@@ -225,17 +252,26 @@ class BacktestEngine:
         exit_price: float,
         exit_time: datetime,
         reason: str,
+        candle: pd.Series | None = None,
     ) -> None:
         """Close a trade and compute PnL with costs."""
-        trade.exit_price = exit_price
+        fill_price = self._slippage.apply(
+            exit_price,
+            trade.direction,
+            is_entry=False,
+            candle_volume=float(candle.get("volume", 0.0)) if candle is not None else 0.0,
+            quantity=trade.quantity,
+            candle_time=self._extract_time(candle) if candle is not None else None,
+        )
+        trade.exit_price = fill_price
         trade.exit_time = exit_time
         trade.exit_reason = reason
 
         # Gross PnL
         if trade.direction == DirectionType.LONG:
-            trade.gross_pnl = (exit_price - trade.entry_price) * trade.quantity
+            trade.gross_pnl = (fill_price - trade.entry_price) * trade.quantity
         else:
-            trade.gross_pnl = (trade.entry_price - exit_price) * trade.quantity
+            trade.gross_pnl = (trade.entry_price - fill_price) * trade.quantity
 
         trade.gross_return_pct = (
             trade.gross_pnl / (trade.entry_price * trade.quantity) * 100
@@ -249,6 +285,9 @@ class BacktestEngine:
             trade.net_pnl / (trade.entry_price * trade.quantity) * 100
             if trade.entry_price > 0 else 0.0
         )
+
+        if self._sizer is not None:
+            self._capital += trade.net_pnl
 
     # ── Helpers ──────────────────────────────────────────────────────
 
