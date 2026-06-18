@@ -25,6 +25,7 @@ from app.backtesting.engine import (
 )
 from app.backtesting.slippage import NoSlippage
 from app.domain.enums import DirectionType
+from app.indicators.atr import ATRIndicator
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -91,6 +92,7 @@ class PortfolioBacktestEngine:
         self._force_exit_time = force_exit_time
         self._initial_capital = initial_capital
         self._default_quantity = default_quantity
+        self._atr = ATRIndicator()
 
     def run(self, symbols: list[SymbolSpec]) -> PortfolioBacktestResult:
         if not symbols:
@@ -151,7 +153,10 @@ class PortfolioBacktestEngine:
                 signal = signals[0]
 
                 quantity = (
-                    self._sizer.size(capital, signal.entry_price, signal.stop_loss)
+                    self._sizer.size(
+                        capital, signal.entry_price, signal.stop_loss,
+                        atr=self._current_atr(window),
+                    )
                     if self._sizer is not None
                     else self._default_quantity
                 )
@@ -227,6 +232,14 @@ class PortfolioBacktestEngine:
     def _last_datetime(self, candles: pd.DataFrame) -> datetime:
         ts = candles.iloc[-1]["timestamp"]
         return ts if isinstance(ts, datetime) else datetime.now()
+
+    def _current_atr(self, window: pd.DataFrame) -> float | None:
+        """Latest ATR value over the lookback window, or None if not computable."""
+        series = self._atr.compute(window)
+        if series.empty:
+            return None
+        value = float(series.iloc[-1])
+        return None if value != value else value  # NaN check without importing pandas
 
     def _maybe_close(
         self,

@@ -6,7 +6,12 @@ import pandas as pd
 import pytest
 
 from app.backtesting.engine import BacktestEngine
-from app.backtesting.position_sizing import FixedFractionalSizer, FixedQuantitySizer
+from app.backtesting.position_sizing import (
+    ATRBasedSizer,
+    FixedFractionalSizer,
+    FixedQuantitySizer,
+    KellySizer,
+)
 from app.backtesting.slippage import (
     FixedSlippage,
     NoSlippage,
@@ -137,6 +142,46 @@ class TestPositionSizers:
         sizer = FixedFractionalSizer()
         assert sizer.size(capital=100_000.0, price=100.0, stop_loss=None) == 0
 
+    def test_atr_based_sizes_by_risk(self):
+        # Risk 1% of 100,000 = 1000; risk/share = 2.0 * atr(0.5) = 1.0 -> qty = 1000
+        sizer = ATRBasedSizer(risk_pct=1.0, atr_multiple=2.0, max_capital_pct=100.0)
+        qty = sizer.size(capital=100_000.0, price=100.0, stop_loss=None, atr=0.5)
+        assert qty == 1000
+
+    def test_atr_based_respects_capital_cap(self):
+        sizer = ATRBasedSizer(risk_pct=1.0, atr_multiple=2.0, max_capital_pct=10.0)
+        qty = sizer.size(capital=100_000.0, price=100.0, stop_loss=None, atr=0.01)
+        max_qty_by_capital = int(100_000.0 * 0.10 / 100.0)
+        assert qty == max_qty_by_capital
+
+    def test_atr_based_zero_without_atr(self):
+        sizer = ATRBasedSizer()
+        assert sizer.size(capital=100_000.0, price=100.0, stop_loss=99.0, atr=None) == 0
+
+    def test_atr_based_ignores_stop_loss(self):
+        # Same ATR, different stop_loss values -> same quantity
+        sizer = ATRBasedSizer(risk_pct=1.0, atr_multiple=2.0, max_capital_pct=100.0)
+        qty_a = sizer.size(capital=100_000.0, price=100.0, stop_loss=99.0, atr=0.5)
+        qty_b = sizer.size(capital=100_000.0, price=100.0, stop_loss=50.0, atr=0.5)
+        assert qty_a == qty_b == 1000
+
+    def test_kelly_sizes_by_edge(self):
+        # f* = 0.6 - 0.4/2.0 = 0.4; half-Kelly -> 0.2 capital_pct = 20%
+        sizer = KellySizer(win_rate=0.6, win_loss_ratio=2.0, safety_fraction=0.5, max_capital_pct=100.0)
+        qty = sizer.size(capital=100_000.0, price=100.0, stop_loss=None)
+        assert qty == int(100_000.0 * 0.20 / 100.0)
+
+    def test_kelly_negative_edge_sizes_zero(self):
+        # f* = 0.3 - 0.7/1.0 = negative -> clamped to 0
+        sizer = KellySizer(win_rate=0.3, win_loss_ratio=1.0)
+        assert sizer.size(capital=100_000.0, price=100.0, stop_loss=None) == 0
+
+    def test_kelly_respects_capital_cap(self):
+        # f* = 0.9 - 0.1/5.0 = 0.88; half-Kelly = 0.44 -> capped at max_capital_pct
+        sizer = KellySizer(win_rate=0.9, win_loss_ratio=5.0, safety_fraction=0.5, max_capital_pct=10.0)
+        qty = sizer.size(capital=100_000.0, price=100.0, stop_loss=None)
+        assert qty == int(100_000.0 * 0.10 / 100.0)
+
 
 # ── Wiring into BacktestEngine ──────────────────────────────────────────
 
@@ -183,3 +228,17 @@ class TestEngineWiring:
         candles = _make_session(n=30)
         metrics = engine.run(candles)
         assert metrics.total_trades == 0
+
+    def test_atr_sizer_wired_to_engine_computes_atr_from_window(self):
+        # ATRBasedSizer needs the engine to compute and pass a real ATR value —
+        # if wiring is broken (atr=None reaches the sizer), no trades fire at all.
+        engine = BacktestEngine(
+            AlwaysLongStrategy(),
+            max_open_trades=1,
+            sizer=ATRBasedSizer(risk_pct=1.0, atr_multiple=2.0, max_capital_pct=100.0),
+            initial_capital=100_000.0,
+        )
+        candles = _make_session(n=30)
+        metrics = engine.run(candles)
+        assert metrics.total_trades >= 1
+        assert any(t.quantity > 1 for t in metrics.trades)

@@ -23,6 +23,7 @@ from app.backtesting.slippage import NoSlippage, SlippageModel
 from app.domain.enums import DirectionType, OrderSide, StrategyId
 from app.domain.portfolio import Trade
 from app.domain.strategy import StrategyResult
+from app.indicators.atr import ATRIndicator
 from app.labels.cost_model import CostBreakdown, calculate_trade_cost
 from app.strategies.base import BaseStrategy
 
@@ -107,6 +108,7 @@ class BacktestEngine:
         self._slippage = slippage_model or NoSlippage()
         self._sizer = sizer
         self._capital = initial_capital
+        self._atr = ATRIndicator()
         self._log = logger.bind(strategy_id=strategy.strategy_id)
 
     def run(
@@ -163,7 +165,10 @@ class BacktestEngine:
                         continue
 
                     quantity = (
-                        self._sizer.size(self._capital, signal.entry_price, signal.stop_loss)
+                        self._sizer.size(
+                            self._capital, signal.entry_price, signal.stop_loss,
+                            atr=self._current_atr(window),
+                        )
                         if self._sizer is not None
                         else self._quantity
                     )
@@ -306,6 +311,13 @@ class BacktestEngine:
             if isinstance(ts, (datetime, pd.Timestamp)):
                 return ts if isinstance(ts, datetime) else ts.to_pydatetime()
         return datetime.now()
+
+    def _current_atr(self, window: pd.DataFrame) -> float | None:
+        """Latest ATR value over the lookback window, or None if not computable."""
+        series = self._atr.compute(window)
+        if series.empty or pd.isna(series.iloc[-1]):
+            return None
+        return float(series.iloc[-1])
 
     # ── Metrics computation ──────────────────────────────────────────
 

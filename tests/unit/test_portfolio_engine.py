@@ -9,7 +9,7 @@ from app.backtesting.portfolio_engine import (
     PortfolioConstraints,
     SymbolSpec,
 )
-from app.backtesting.position_sizing import FixedFractionalSizer
+from app.backtesting.position_sizing import ATRBasedSizer, FixedFractionalSizer
 from app.domain.enums import DirectionType, StrategyId
 from app.domain.prediction import Signal
 from app.domain.strategy import StrategyConfig
@@ -126,3 +126,16 @@ class TestPortfolioBacktestEngine:
         result = engine.run([])
         assert result.trades == []
         assert result.final_capital == 500_000.0
+
+    def test_atr_sizer_wired_to_engine_computes_atr_from_window(self):
+        symbols = [
+            SymbolSpec("AAA", _make_session(), AlwaysLongStrategy(), sector="IT"),
+            SymbolSpec("BBB", _make_session(base=200.0), AlwaysLongStrategy(), sector="BANK"),
+        ]
+        engine = PortfolioBacktestEngine(
+            sizer=ATRBasedSizer(risk_pct=1.0, atr_multiple=2.0, max_capital_pct=100.0),
+            initial_capital=1_000_000.0,
+        )
+        result = engine.run(symbols)
+        assert result.metrics.total_trades >= 2
+        assert any(t.quantity > 1 for t in result.trades)
