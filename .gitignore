@@ -41,3 +41,6 @@ htmlcov/
 # mypy
 .mypy_cache/
 .ruff_cache/
+
+# CatBoost training logs
+catboost_info/
