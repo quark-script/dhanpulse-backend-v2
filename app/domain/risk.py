@@ -17,6 +17,8 @@ class RiskLimits(BaseModel):
     max_daily_loss_pct: float = 2.0
     max_consecutive_losses: int = 5
     max_single_trade_risk_pct: float = 1.0
+    max_drawdown_pct: float = 5.0  # peak-to-trough equity drawdown circuit breaker
+    high_vix_threshold: float = 30.0  # India VIX kill-switch level
 
 
 class CircuitBreaker(BaseModel):
