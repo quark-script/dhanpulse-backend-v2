@@ -14,6 +14,7 @@ from app.db.models.base import Base
 from app.db.models.candle import CandleModel  # noqa: F401
 from app.db.models.daily_analytics import DailyAnalyticsModel  # noqa: F401
 from app.db.models.outcome import OutcomeModel  # noqa: F401
+from app.db.models.paper_trade import PaperTradeModel  # noqa: F401
 from app.db.models.portfolio import (  # noqa: F401
     RealPositionModel,
     VirtualPortfolioModel,
