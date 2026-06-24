@@ -58,6 +58,25 @@ class _RejectingFilter:
         return ScoreResult(accepted=False, score=0.1, reason="low score")
 
 
+class _UnstampedStrategy:
+    """Like real strategies, returns a signal WITHOUT a symbol stamped."""
+
+    def generate_signals(self, candles, features=None):
+        if candles.empty:
+            return []
+        return [
+            Signal(
+                stock_id="1",
+                symbol="",  # strategy leaves it blank; the loop must stamp it
+                direction=DirectionType.LONG,
+                strategy_id=StrategyId.ORB,
+                entry_price=100.0,
+                stop_loss=98.0,
+                target_price=104.0,
+            )
+        ]
+
+
 class Env(NamedTuple):
     loop: ExecutionLoop
     broker: PaperBroker
@@ -115,6 +134,16 @@ class TestEntry:
         await _drive_one_bar(env.loop)
         assert await env.broker.get_positions() == []
 
+    async def test_stamps_evaluated_symbol_onto_unstamped_signals(self):
+        # Real strategies return signals with an empty symbol; the loop must
+        # stamp the symbol it is evaluating, else the order has no mark price.
+        env = _make_loop(strategy=_UnstampedStrategy())
+        await _drive_one_bar(env.loop)
+        positions = await env.broker.get_positions()
+        assert len(positions) == 1
+        assert positions[0].symbol == "RELIANCE"
+        assert env.log.records[-1].action == DecisionAction.ENTERED
+
     async def test_does_not_pyramid_when_already_in_a_position(self):
         env = _make_loop()
         await _drive_one_bar(env.loop)
@@ -165,6 +194,18 @@ class TestExits:
         await env.loop.handle_tick("RELIANCE", 97.0, _t(9, 36, 0))
         assert env.risk.open_positions == 0
         assert env.risk.daily_pnl < 0  # closed at a loss
+
+    async def test_exit_record_uses_market_time_not_wall_clock(self):
+        # The decision log must reflect the market timestamp the loop was driven
+        # with (so replay/backtest bucketing by date works), not the broker's
+        # wall-clock fill time.
+        env = _make_loop()
+        await _drive_one_bar(env.loop)
+        await env.loop.handle_tick("RELIANCE", 97.0, _t(9, 36, 0))
+        exit_rec = next(
+            r for r in env.log.records if r.action == DecisionAction.EXIT
+        )
+        assert exit_rec.timestamp == _t(9, 36, 0)
 
     async def test_short_position_stop_exit_on_rising_price(self):
         env = _make_loop(

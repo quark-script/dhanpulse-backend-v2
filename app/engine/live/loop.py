@@ -90,6 +90,10 @@ class ExecutionLoop:
     def decision_log(self) -> DecisionLog:
         return self._log
 
+    def start_new_day(self) -> None:
+        """Reset the risk ledger for a fresh session (clears daily P&L etc.)."""
+        self._risk.start_new_day()
+
     # ── Tick intake ────────────────────────────────────────────────────
 
     async def on_dhan_tick(self, tick: TickData) -> None:
@@ -125,6 +129,11 @@ class ExecutionLoop:
     async def _evaluate(self, symbol: str, *, now: datetime) -> None:
         candles = self._aggregator.candles(symbol)
         for signal in self._strategy.generate_signals(candles):
+            # Strategies generate signals without knowing which symbol they are
+            # being run on (the backtest engine stamps it too); attach the
+            # evaluated symbol so the order has a mark price.
+            if not signal.symbol:
+                signal = signal.model_copy(update={"symbol": symbol})
             await self._handle_signal(signal, candles, now=now)
 
     async def _handle_signal(
@@ -229,7 +238,9 @@ class ExecutionLoop:
             self._risk.register_close(trade.pnl or 0.0, sector)
             self._log.record(
                 DecisionRecord(
-                    timestamp=trade.closed_at or timestamp,
+                    # Market time the loop was driven with, not the broker's
+                    # wall-clock fill time — keeps replay date-bucketing correct.
+                    timestamp=timestamp,
                     symbol=trade.symbol,
                     strategy_id=trade.strategy_id or "",
                     direction=(
