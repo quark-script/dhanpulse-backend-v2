@@ -124,3 +124,62 @@ of the 53 tradable symbols already backfilled.** Next task:
    snapbacks are larger/more frequent) and re-run.
 
 `#37`/`#38` remain deferred until a *de-concentrated, filterable* pocket exists.
+
+## Full-universe re-run (step 1 done) + the selectivity rule (BREAKTHROUGH)
+
+Re-ran on all **53 tradable symbols** (237,408 signals). Verdict again
+`ROBUST_POCKET_FOUND`, same pocket, now **n=607**. The tail **de-concentrated**:
+
+| metric | 20-sym | 53-sym |
+|--------|--------|--------|
+| top-3 winners' share | 66% | 39% |
+| mean without top-3 | +0.12 | +0.24 |
+| bootstrap ci_low without top-3 | −0.095 | **+0.067** |
+| contributing symbols | ~13 | ~31 |
+
+The edge is no longer 3 trades — with the full universe it is a real
+distributional property.
+
+**Then the key result.** Characterising winners vs losers *inside* the pocket
+(univariate AUC on the feature snapshots) showed the big winners (>1% net) share
+one coherent signature: **high volatility** (`atr_pct`, `bb_width`,
+`realized_vol_20` all AUC ≈ 0.63) plus stretch/oversold (`vwap_dist_pct`,
+`return_5`, `macd_hist`). Testing these as *gates* (not just rankers):
+
+- **Stretch gates do nothing** — good univariate AUC, useless as a filter
+  (mean ≈ 0). A red herring.
+- **The volatility gate roughly doubles-to-2.5×'s expectancy** and keeps most of
+  the PnL:
+
+| gate | n | win% | mean net % | ci_low | PF | PnL kept |
+|------|---|------|-----------|--------|----|---------|
+| baseline pocket | 607 | 21.3% | +0.395 | +0.152 | 1.96 | 100% |
+| `atr_pct` top-tercile | 207 | 30.0% | **+0.994** | **+0.402** | **2.89** | 86% |
+| `atr_pct` ≥ 0.30 (absolute, deployable) | 249 | 28.5% | +0.813 | +0.328 | 2.60 | 89% |
+
+The gated slice **survives outlier removal** (mean without top-3 = +0.545, ci_low
+without top-3 = **+0.185** — the ungated pocket went *negative* here) and **holds
+in recent data** (recent-window n=122, mean **+0.926**, no decay), across 32 of
+51 symbols. It stays episodic by quarter (2025Q2 large, 2024Q2 negative even when
+gated) — inherent to a volatility-event strategy, not a defect.
+
+### The rule (evidence-backed, deployable)
+
+> Admit a `mean_reversion` signal **only when** `regime == volatile` **and**
+> `atr_pct >= 0.30`. This turns a net-negative strategy catalog into a slice with
+> **mean +0.81%/trade, PF 2.60, robust lower CI bound +0.33** — the first real
+> edge in the project.
+
+Note the selector is a **single, robust, economically-obvious feature**
+(volatility magnitude), **not** a 59-feature ML model — so a simple gate is the
+right architecture; an ML meta-label filter on 607 rows would overfit. The earlier
+plan to "train a selective meta-label filter" is **superseded** by this simpler,
+more robust finding.
+
+### Next task (the build)
+
+Wire this gate as a `mean_reversion` config / `ScoreFilter` (`regime==volatile &
+atr_pct>=0.30`) and re-validate PnL through the #36 replay harness. Live regime
+needs the current-day classification (VIX + NIFTY trend); `atr_pct` is already a
+computed feature at signal time. `#37`/`#38` still deferred until the #36 replay
+confirms positive net PnL on the gated strategy.
