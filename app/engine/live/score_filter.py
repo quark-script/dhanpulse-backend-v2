@@ -72,7 +72,12 @@ class VolatilityRegimeFilter:
 
         ts = signal.timestamp
         if ts is None:
-            ts = pd.Timestamp(candles["timestamp"].iloc[-1])
+            # The live loop's aggregated frame carries time as a DatetimeIndex
+            # with no "timestamp" column; offline/backtest frames use a column.
+            if "timestamp" in candles.columns:
+                ts = candles["timestamp"].iloc[-1]
+            else:
+                ts = candles.index[-1]
         day = pd.Timestamp(ts).date()
 
         if self._calendar.get(day) != self._require_regime:

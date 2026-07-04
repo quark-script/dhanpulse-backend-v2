@@ -88,3 +88,15 @@ class TestVolatilityRegimeFilter:
         res = f.evaluate(_signal(), _candles(0.5, n=3))
         assert not res.accepted
         assert res.reason == "insufficient candles for atr"
+
+    def test_resolves_date_from_datetimeindex_when_no_timestamp_column(self):
+        # The live loop's aggregated frame carries time as a DatetimeIndex with
+        # no "timestamp" column, and generates signals with timestamp=None.
+        candles = _candles(0.5).set_index("timestamp")
+        assert "timestamp" not in candles.columns
+        sig = _signal()
+        sig.timestamp = None
+        res = VolatilityRegimeFilter(_CAL, min_atr_pct=0.30).evaluate(
+            sig, candles
+        )
+        assert res.accepted  # last index date is 2025-01-02 (volatile)
