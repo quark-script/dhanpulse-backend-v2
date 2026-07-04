@@ -79,3 +79,48 @@ above, the immediate next task is **verification/hardening, not live wiring**:
 If interrogation shows the pocket is outlier-driven or fails out-of-sample, it
 reverts to FRAGILE in practice and the branch changes to "widen the universe /
 richer features" — proven cheaply, exactly as the lab was built to do.
+
+## Interrogation of the pocket (step 1) — outlier-driven
+
+Ran the 231 `mean_reversion/volatile` trades through a concentration/fat-tail
+check (`interrogate.py` on the dumped table):
+
+| check | value | reading |
+|-------|-------|---------|
+| median net % | **−0.44** | the *typical* trade loses; the mean is all tail |
+| top-3 winners share | **66%** of total PnL | 3 of 231 trades carry it |
+| mean without top-3 | +0.354 → **+0.12** | edge mostly evaporates |
+| 10% trimmed mean | **−0.28** | trim the extremes → net negative |
+| bootstrap ci_low w/o top-3 | +0.048 → **−0.095** | ROBUST flag hinged on ~3 trades |
+| ADANIENT (1 symbol) | 29% of PnL, 7 trades | single-name concentration |
+| by quarter | 2025Q2 + 2026Q2 ≈ 85% | two quarters carry it |
+
+**Conclusion: the flag is technically correct but economically fragile.** The
+percentile bootstrap + min-trades gate did not guard against a heavy right tail
+resting on ~3 observations (large snapbacks, e.g. a +26% single trade). Naively
+gating `mean_reversion`→volatile and wiring it live would trade the median
+−0.44% loser and bleed between rare wins. **That path is ruled out.**
+
+But this is the *only* slice in the survey with a real **positive tail to
+harvest** — every other slice is symmetrically negative. Large mean-reversion
+snapbacks in the volatile regime are real and big, just rare (21% win, ~5 events)
+and, on 20 large-caps, too concentrated and too thin (231 signals) to trust or to
+train a selective filter on.
+
+## Revised decision
+
+The problem (concentration + thinness) has one cheap fix: **the run used only 20
+of the 53 tradable symbols already backfilled.** Next task:
+
+1. **Full-universe re-run (53 symbols, free).** Re-run the lab + re-interrogate.
+   Does the tail *de-concentrate* across many symbols/quarters (real, harvestable
+   edge with enough data for a filter) or stay in one name / two quarters
+   (artifact)?
+2. If de-concentrated and still positive → **build a selective meta-label filter
+   scoped to `mean_reversion/volatile`** — separate the big-snapback setups from
+   the 79% that stop out. This is the accuracy win, and this pocket is the first
+   place a secondary filter has a positive tail to bite on.
+3. If still concentrated/thin → user backfills **volatile mid-caps** (where
+   snapbacks are larger/more frequent) and re-run.
+
+`#37`/`#38` remain deferred until a *de-concentrated, filterable* pocket exists.
