@@ -9,15 +9,18 @@ from datetime import date
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from app.backtesting.regime import MarketRegime
 from app.research.signal_outcomes import (
     assign_vol_terciles,
+    build_signal_outcomes,
     enrich,
     enrich_ml_score,
     enrich_regime,
     enrich_tod_bucket,
     enrich_vol_tercile,
+    symbol_atr_pct,
 )
 
 
@@ -55,6 +58,13 @@ class TestTodBucket:
         df = _base(["2025-01-02 09:30"])
         enrich_tod_bucket(df)
         assert "tod_bucket" not in df.columns
+
+    def test_utc_aware_timestamps_bucket_by_ist_clock(self):
+        # DB candles are stored UTC; 04:00Z = 09:30 IST (open_drive),
+        # 08:00Z = 13:30 IST (power_hour). Bucketing must use the IST clock.
+        df = _base(["2026-01-02 04:00:00+00:00", "2026-01-02 08:00:00+00:00"])
+        out = enrich_tod_bucket(df)
+        assert list(out["tod_bucket"]) == ["open_drive", "power_hour"]
 
 
 class TestRegime:
@@ -116,6 +126,16 @@ class _StubModel:
         return np.column_stack([neg, self._probs])
 
 
+class _OneDModel:
+    """Model returning 1-D P(label=1), like the repo's SignalClassifier."""
+
+    def __init__(self, probs):
+        self._probs = probs
+
+    def predict_proba(self, x):
+        return np.asarray(self._probs)
+
+
 class TestMlScore:
     def test_attaches_positive_class_probability(self):
         df = _base(
@@ -125,6 +145,12 @@ class TestMlScore:
         )
         model = _StubModel([0.3, 0.7])
         out = enrich_ml_score(df, model, feature_cols=["f1", "f2"])
+        assert list(out["ml_score"]) == [0.3, 0.7]
+
+    def test_accepts_one_dimensional_proba(self):
+        df = _base(["2025-01-02 09:30", "2025-01-02 10:00"], f1=[0.5, 0.9])
+        model = _OneDModel([0.3, 0.7])
+        out = enrich_ml_score(df, model, feature_cols=["f1"])
         assert list(out["ml_score"]) == [0.3, 0.7]
 
 
@@ -159,3 +185,26 @@ class TestEnrichComposition:
         df = _base(["2025-01-02 09:30"], symbol=["A"], f1=[0.5])
         out = enrich(df, model=_StubModel([0.4]))
         assert "ml_score" not in out.columns
+
+
+class TestSymbolAtrPct:
+    def test_atr_percent_of_price_over_window(self):
+        # TR each bar = 2 (range 2, no gap); mean close = 11 -> 200/11 %.
+        candles = pd.DataFrame(
+            {
+                "high": [11.0, 12.0, 13.0],
+                "low": [9.0, 10.0, 11.0],
+                "close": [10.0, 11.0, 12.0],
+            }
+        )
+        assert symbol_atr_pct(candles) == pytest.approx(200.0 / 11.0)
+
+    def test_empty_candles_zero(self):
+        empty = pd.DataFrame({"high": [], "low": [], "close": []})
+        assert symbol_atr_pct(empty) == 0.0
+
+
+class TestBuildSignalOutcomes:
+    def test_empty_candles_returns_empty(self):
+        out = build_signal_outcomes({}, strategies=[])
+        assert out.empty
