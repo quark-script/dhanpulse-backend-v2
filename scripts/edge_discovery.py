@@ -106,6 +106,13 @@ def parse_args() -> argparse.Namespace:
         "net of costs, so 0.0 means any positive edge)",
     )
     parser.add_argument("--top", type=int, default=25, help="Rows to print")
+    parser.add_argument(
+        "--dump-table",
+        type=str,
+        default=None,
+        help="Optional path to persist the enriched signal table (parquet) "
+        "for offline pocket interrogation",
+    )
     return parser.parse_args()
 
 
@@ -246,6 +253,10 @@ async def main() -> None:
     if table.empty:
         print("No signals produced — nothing to analyze.")
         return
+
+    if args.dump_table:
+        table.to_parquet(args.dump_table)
+        print(f"  dumped enriched table -> {args.dump_table} ({len(table)} rows)")
 
     split = args.recent_split or _default_recent_split(table)
     report = build_edge_report(
