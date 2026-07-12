@@ -138,6 +138,28 @@ class TestDhanDataProvider:
         assert candles[0].volume == 246460
 
     @pytest.mark.asyncio
+    async def test_fetch_daily_range(self) -> None:
+        # Explicit-window daily fetch (regime calendar needs VIX daily back
+        # to 2017; the count-based _fetch_daily anchors to now and can't
+        # reach it).
+        client = _mock_client()
+        client.fetch_historical.return_value = _make_dhan_response(3)
+        provider = DhanDataProvider(client=client)
+
+        result = await provider.fetch_daily_range(
+            "INDIA VIX",
+            from_date=datetime(2017, 1, 1, tzinfo=IST),
+            to_date=datetime(2021, 8, 4, tzinfo=IST),
+        )
+
+        assert result.symbol == "INDIA VIX"
+        assert result.interval == "D"
+        assert len(result.candles) == 3
+        call = client.fetch_historical.call_args
+        assert call.kwargs["from_date"] == datetime(2017, 1, 1, tzinfo=IST)
+        assert call.kwargs["to_date"] == datetime(2021, 8, 4, tzinfo=IST)
+
+    @pytest.mark.asyncio
     async def test_fetch_intraday_range(self) -> None:
         client = _mock_client()
         client.fetch_intraday.return_value = _make_dhan_response(10)

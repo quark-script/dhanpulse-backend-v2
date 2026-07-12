@@ -167,10 +167,38 @@ async def load_candles(
     return out
 
 
+DAILY_INTERVAL = 1440
+
+
+def _daily_close_series(df: pd.DataFrame) -> pd.Series:
+    """Collapse candles to one close per IST calendar day.
+
+    DB timestamps are tz-aware UTC. Daily (1440) candles anchor at IST
+    midnight — which is the *previous* day in UTC — so the IST conversion
+    is required to land closes on the right trading day. (5-min bars fall
+    inside market hours where UTC and IST dates coincide, so this is a
+    no-op for them.)
+    """
+    idx = pd.to_datetime(df["timestamp"])
+    if idx.dt.tz is not None:
+        idx = idx.dt.tz_convert("Asia/Kolkata").dt.tz_localize(None)
+    return (
+        df.set_index(idx)["close"]
+        .resample("1D")
+        .last()
+        .dropna()
+    )
+
+
 async def load_regime_calendar(
     start: datetime, end: datetime, interval: int
 ) -> pd.Series | None:
-    """Build the daily regime calendar; None if index data is missing."""
+    """Build the daily regime calendar; None if index data is missing.
+
+    Prefers daily (interval 1440) index candles — Dhan serves those back
+    to ~2014, vs ~Aug-2021 for 5-min INDIA VIX — and falls back to
+    resampling the strategy-interval candles where daily rows are absent.
+    """
     factory = _get_session_factory()
     async with factory() as session:
         stock_repo = StockRepository(session)
@@ -181,18 +209,23 @@ async def load_regime_calendar(
             if stock is None:
                 logger.warning("index_missing", symbol=symbol)
                 return None
-            df = await _load_symbol_candles(
+            df_daily = await _load_symbol_candles(
+                candle_repo, str(stock.id), start, end, DAILY_INTERVAL
+            )
+            df_intra = await _load_symbol_candles(
                 candle_repo, str(stock.id), start, end, interval
             )
-            if df.empty:
+            parts = [
+                _daily_close_series(df) for df in (df_daily, df_intra)
+                if not df.empty
+            ]
+            if not parts:
                 logger.warning("index_no_candles", symbol=symbol)
                 return None
-            daily[symbol] = (
-                df.set_index(pd.to_datetime(df["timestamp"]))["close"]
-                .resample("1D")
-                .last()
-                .dropna()
-            )
+            # Daily candle wins where both exist (keep="first").
+            merged = pd.concat(parts)
+            merged = merged[~merged.index.duplicated(keep="first")].sort_index()
+            daily[symbol] = merged
     return build_regime_calendar(daily[NIFTY_SYMBOL], daily[VIX_SYMBOL])
 
 

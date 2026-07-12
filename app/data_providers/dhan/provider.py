@@ -206,6 +206,33 @@ class DhanDataProvider:
             candles=all_candles,
         )
 
+    async def fetch_daily_range(
+        self,
+        symbol: str,
+        from_date: datetime,
+        to_date: datetime,
+    ) -> MarketDataResponse:
+        """Fetch daily candles for a specific date range.
+
+        Unlike the count-based daily path (which anchors to now), this
+        honors an explicit window — Dhan serves daily history back to
+        ~2014, which the regime calendar needs for pre-2021 India VIX.
+        """
+        info = self._security_map.get_or_raise(symbol)
+        resp = await self._client.fetch_historical(
+            security_id=info.security_id,
+            exchange_segment=info.exchange_segment,
+            instrument=info.instrument,
+            from_date=from_date,
+            to_date=to_date,
+        )
+        return MarketDataResponse(
+            symbol=symbol,
+            security_id=info.security_id,
+            interval="D",
+            candles=self._to_ohlcv_list(resp),
+        )
+
     async def fetch_ltp(self, symbols: list[str]) -> dict[str, float]:
         """Fetch last traded prices for symbols.
 
