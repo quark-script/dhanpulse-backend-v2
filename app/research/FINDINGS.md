@@ -183,3 +183,47 @@ atr_pct>=0.30`) and re-validate PnL through the #36 replay harness. Live regime
 needs the current-day classification (VIX + NIFTY trend); `atr_pct` is already a
 computed feature at signal time. `#37`/`#38` still deferred until the #36 replay
 confirms positive net PnL on the gated strategy.
+
+---
+
+## 2026-07-05 — #36 replay of the gated pocket: mechanics validated, sample underpowered
+
+The gate was built (`VolatilityRegimeFilter` in `app/engine/live/score_filter.py`,
+wired via the optional `score_filter` seam in `PaperTradingValidator`) and run
+through the tick-by-tick replay harness (`scripts/validate_gated_mean_reversion.py`).
+
+Largest tractable replay — 10 symbols x 2 years (2024-04-22 → 2026-04-20):
+
+| path | trades | PnL | win rate |
+|---|---|---|---|
+| GATED (live loop + filter) | 9 | −29 | 55.6% |
+| UNGATED (backtest) | 1412 | +1,475 | 12.6% |
+
+**Interpretation:**
+
+- The replay proves the *plumbing*: signals flow through the live loop, the
+  filter fires, only volatile-regime + high-ATR mean-reversion trades pass, and
+  self-managed exits close them. Two real bugs were caught and fixed this way
+  (UTC-vs-IST bucketing; DatetimeIndex date resolution) — synthetic tests would
+  have missed both.
+- It does **not** re-measure the edge: 9 trades is noise (offline pocket is
+  n=249 across 53 symbols / 2 yr; a 10-symbol replay cannot muster the events —
+  tick-by-tick replay of the full universe is computationally intractable at
+  ~2M ticks per 7 symbol-years). The −29 PnL on 9 trades is within noise of zero;
+  the ungated +1,475 on this symbol subset is itself unrepresentative (the same
+  strategy is net-negative universe-wide).
+- **Verdict for #48 acceptance:** offline edge = proven (bootstrap CI, outlier
+  robustness, recency hold). Execution mechanics = proven. Replay-scale PnL
+  confirmation = *underpowered pending more data*. The binding constraint is
+  volatility EVENTS, not bars — the pocket is concentrated in episodic
+  volatile-regime windows, and the current 2024-2026 backfill contains few.
+
+### Unblocking data expansion
+
+The Dhan intraday history probe (how far back `/charts/intraday` serves 5-min
+candles) is blocked: `DHAN_ACCESS_TOKEN` expired 2026-04-22 (Dhan tokens are
+~24 h JWTs; DB backfill also stops 2026-04-20 for the same reason). Once
+refreshed, the plan is: probe retention depth, then backfill 2018-2024
+(captures the 2020 COVID crash and 2022 selloff — exactly the volatile-regime
+events the pocket trades) and re-run both the edge report and the gated replay
+at full power.
