@@ -51,7 +51,8 @@ class DhanDataProvider:
                     high=resp.high[i],
                     low=resp.low[i],
                     close=resp.close[i],
-                    volume=resp.volume[i],
+                    # Dhan occasionally returns fractional volume — round it.
+                    volume=round(resp.volume[i]),
                 )
             )
         return candles
