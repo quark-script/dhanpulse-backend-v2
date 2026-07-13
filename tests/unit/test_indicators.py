@@ -90,6 +90,50 @@ class TestVWAP:
         signal = VWAPIndicator().get_signal(_make_candles())
         assert -1.0 <= signal <= 1.0
 
+    @staticmethod
+    def _two_day_candles(tz=None):
+        # Day 1 trades near 100, day 2 gaps to 200. A session-anchored VWAP
+        # must reset on day 2; a cumulative one would drag day 1's prices in.
+        ts = list(pd.date_range("2025-01-02 09:15", periods=5, freq="5min", tz=tz))
+        ts += list(pd.date_range("2025-01-03 09:15", periods=5, freq="5min", tz=tz))
+        px = [100.0] * 5 + [200.0] * 5
+        return pd.DataFrame(
+            {
+                "timestamp": ts,
+                "open": px,
+                "high": px,
+                "low": px,
+                "close": px,
+                "volume": 1000,
+            }
+        )
+
+    def test_resets_each_trading_day(self):
+        vwap = VWAPIndicator().compute(self._two_day_candles())
+        # First bar of day 2: VWAP == that bar's typical price, untouched by day 1.
+        assert vwap.iloc[5] == pytest.approx(200.0)
+        assert vwap.iloc[-1] == pytest.approx(200.0)
+        assert vwap.iloc[4] == pytest.approx(100.0)
+
+    def test_resets_by_ist_day_for_utc_timestamps(self):
+        # DB candles are tz-aware UTC; day boundaries are IST trading days.
+        candles = self._two_day_candles(tz="UTC")
+        # Shift so bars sit at NSE hours in UTC (03:45+), same IST date.
+        vwap = VWAPIndicator().compute(candles)
+        assert vwap.iloc[5] == pytest.approx(200.0)
+
+    def test_resets_with_datetimeindex_frame(self):
+        # The live loop's aggregated frame has a DatetimeIndex, no timestamp col.
+        candles = self._two_day_candles().set_index("timestamp")
+        vwap = VWAPIndicator().compute(candles)
+        assert vwap.iloc[5] == pytest.approx(200.0)
+
+    def test_no_dates_falls_back_to_cumulative(self):
+        candles = self._two_day_candles().drop(columns=["timestamp"]).reset_index(drop=True)
+        vwap = VWAPIndicator().compute(candles)
+        # No date information: whole frame is one session (legacy behavior).
+        assert vwap.iloc[-1] == pytest.approx(150.0)
+
 
 class TestMACD:
     def test_compute_returns_dataframe(self):
