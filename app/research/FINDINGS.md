@@ -227,3 +227,42 @@ refreshed, the plan is: probe retention depth, then backfill 2018-2024
 (captures the 2020 COVID crash and 2022 selloff — exactly the volatile-regime
 events the pocket trades) and re-run both the edge report and the gated replay
 at full power.
+
+---
+
+## 2026-07-13 — CRITICAL: cumulative-VWAP bug invalidates all prior lab results
+
+Extending history to 2017 (9.09M candles) exposed a measurement bug that
+invalidates every finding above, including the "pocket."
+
+**The discovery chain:** the full-history edge report returned ONLY_FRAGILE
+(pocket over 2017-2026: mean +0.113, ci_low −0.040). Cross-checking the
+original 2024-2026 window against the old run showed the same window, same
+volatile days, but *different signals*: 7,991 vs 3,903 mean_reversion signals,
+win rate 21% vs 4%, and even signals with identical (symbol, timestamp,
+direction) had different net returns (mean |Δ| 0.43%).
+
+**Root cause:** `VWAPIndicator` accumulated over the ENTIRE input frame — no
+daily session reset. The backtest engine precomputes indicators once over the
+full frame, so "VWAP" in a 2-year run was a 2-year volume-weighted average and
+in a 9-year run a 9-year average. mean_reversion's entry gate (VWAP distance)
+and target (VWAP reversion) were therefore garbage in every backtest, and the
+2024-2026 "edge" (+0.81%/trade gated) was substantially an artifact: "revert
+to the multi-year average" produced absurd targets that happened to harvest
+crash-rebound tails in that particular window.
+
+**Fix (commit db1e991, TDD):** session-anchored VWAP — cumsums reset per IST
+calendar day (timestamp column or DatetimeIndex, tz-aware → IST). Verified:
+signals are now frame-start-insensitive (synthetic two-frame test: 21/21
+identical signals, max return diff 0.000000).
+
+**Status:** every number above this section was measured with broken VWAP.
+The full-history edge report must be re-run with the fix before ANY
+conclusion about mean_reversion (or indicator_blend, which also consumes
+VWAP) is drawn. ORB and trend_following do not gate on VWAP, so their DEAD
+verdicts likely stand, but will be re-measured anyway.
+
+**Lesson (again, compounding #36's):** real-data smoke runs catch what
+synthetic tests cannot — but only if the harness itself is validated for
+*consistency across contexts*. A same-window/different-frame invariance check
+now exists as a cheap guard and should accompany any future indicator work.
