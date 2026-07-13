@@ -266,3 +266,53 @@ verdicts likely stand, but will be re-measured anyway.
 synthetic tests cannot — but only if the harness itself is validated for
 *consistency across contexts*. A same-window/different-frame invariance check
 now exists as a cheap guard and should accompany any future indicator work.
+
+---
+
+## 2026-07-13 — TRUE VERDICT (fixed VWAP, 9.3 years, 53 symbols): NONE
+
+Re-run of the full edge report with session-anchored VWAP (db1e991) over
+2017-04 → 2026-07: **1,272,081 signals**, 8 dimensions, bootstrap CIs.
+
+**Every slice in every dimension is DEAD.** Best slice
+(mean_reversion/low-vol-tercile): mean −0.065%, ci_high < 0. The former
+"pocket" (mean_reversion/volatile, atr_pct ≥ 0.30) is now *consistently*
+negative in every single year including 2020: n=7,958, mean −0.112%,
+ci=[−0.130, −0.093], PF 0.73. The old +0.81%/trade edge was entirely the
+cumulative-VWAP artifact.
+
+**Why, precisely — gross vs net per strategy (all trades):**
+
+| strategy | mean gross | mean net |
+|---|---|---|
+| indicator_blend | +0.004% | −0.083% |
+| mean_reversion | −0.001% | −0.085% |
+| orb | −0.004% | −0.088% |
+| trend_following | −0.018% | −0.102% |
+
+Gross expectancy is a coin flip (±0.02% of zero) for the entire catalog;
+the ~0.085% round-trip cost then sinks everything. There is nothing for a
+filter — rule-based or ML — to select: meta-labeling can only *concentrate*
+an edge that exists, and none does. Fixed-VWAP mean_reversion now behaves
+sanely (win 43% at ~1:1 payoffs vs the artifact's 9%), it just has no alpha.
+
+### Decision (per the lab's pre-registered rule: NONE → pivot)
+
+The 4-strategy intraday catalog is dead — do NOT deploy live, do NOT spend
+further effort filtering it. The binding constraint is structural: at a
+5-minute horizon the achievable per-trade alpha of these price-action rules
+(≈0.00-0.02% gross) sits an order of magnitude below the Indian cost floor
+(≈0.07-0.09%). Candidate pivots, in rough order of expected value:
+
+1. **Longer horizon (swing/positional, days not minutes)** — same cost
+   floor amortized over 1-5% moves instead of 0.1% moves. The existing
+   lab, cost model, and data (incl. 1440-interval candles) transfer as-is.
+2. **Event/overnight structure** (gap dynamics, expiry effects, earnings
+   drift) — genuinely different information sources, testable in this lab.
+3. **New intraday families only if they carry a structural reason to beat
+   0.09%** (e.g. opening auction imbalance) — plain indicator recombinations
+   need not apply; this run put a CI on that whole class.
+
+The Edge Discovery Lab did its job: it cost a few compute-days and one
+₹499 subscription to prove — before any live rupee was risked — that the
+current system would have lost ~0.09% per trade, forever.
