@@ -63,6 +63,22 @@ class TestComputeExpectancy:
         assert a.ci_low == b.ci_low
         assert a.ci_high == b.ci_high
 
+    def test_bootstrap_bounded_memory_on_large_n(self):
+        # A 500k-trade slice must not allocate an (n_resamples x n) matrix
+        # (3.8 GiB at n=500k — this OOM-froze the machine twice). Cap the
+        # allocation and verify the CI still comes out sane.
+        import resource
+
+        rng = np.random.default_rng(0)
+        big = pd.DataFrame({"net_return_pct": rng.normal(0.0, 1.0, 500_000)})
+        soft, hard = resource.getrlimit(resource.RLIMIT_AS)
+        resource.setrlimit(resource.RLIMIT_AS, (3 * 1024**3, hard))
+        try:
+            stats = compute_expectancy(big)
+        finally:
+            resource.setrlimit(resource.RLIMIT_AS, (soft, hard))
+        assert stats.ci_low < 0.0 < stats.ci_high
+
     def test_different_seed_can_shift_ci(self):
         a = compute_expectancy(
             _rows(_RETURNS), bootstrap=BootstrapConfig(seed=1)

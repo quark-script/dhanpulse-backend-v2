@@ -80,8 +80,19 @@ def _bootstrap_ci(
         point = float(returns[0]) if n == 1 else 0.0
         return point, point
     rng = np.random.RandomState(config.seed)
-    idx = rng.randint(0, n, size=(config.n_resamples, n))
-    means = returns[idx].mean(axis=1)
+    # Batch the resamples so the index matrix stays bounded (~50M cells);
+    # a single (n_resamples, n) allocation is gigabytes for large slices.
+    # Chunking by resample rows preserves the exact random stream, so
+    # results are identical to the unbatched version under the same seed.
+    batch = max(1, min(config.n_resamples, 50_000_000 // n))
+    means_parts = []
+    done = 0
+    while done < config.n_resamples:
+        take = min(batch, config.n_resamples - done)
+        idx = rng.randint(0, n, size=(take, n))
+        means_parts.append(returns[idx].mean(axis=1))
+        done += take
+    means = np.concatenate(means_parts)
     tail = (1.0 - config.confidence) / 2.0
     lo = float(np.percentile(means, tail * 100))
     hi = float(np.percentile(means, (1.0 - tail) * 100))
