@@ -49,6 +49,7 @@ if TYPE_CHECKING:
     from app.backtesting.position_sizing import PositionSizer
     from app.backtesting.slippage import SlippageModel
     from app.engine.live.comparison import ComparisonReport
+    from app.engine.live.score_filter import ScoreFilter
     from app.strategies.base import BaseStrategy
 
 logger = structlog.get_logger(__name__)
@@ -172,6 +173,7 @@ class PaperTradingValidator:
         config: ValidationConfig | None = None,
         risk_limits: RiskLimits | None = None,
         capital: float = 1_000_000.0,
+        score_filter: ScoreFilter | None = None,
     ) -> None:
         self._strategy_factory = strategy_factory
         self._sizer = sizer or FixedQuantitySizer(quantity=1)
@@ -179,6 +181,7 @@ class PaperTradingValidator:
         self._config = config or ValidationConfig()
         self._risk_limits = risk_limits or RiskLimits()
         self._capital = capital
+        self._score_filter = score_filter
 
     async def validate(
         self, candles_by_symbol: dict[str, pd.DataFrame]
@@ -198,6 +201,7 @@ class PaperTradingValidator:
             ),
             decision_log=DecisionLog(),
             capital=self._capital,
+            score_filter=self._score_filter,
         )
 
         operational_failures, failure_dates = await self._replay(loop, candles_by_symbol)
