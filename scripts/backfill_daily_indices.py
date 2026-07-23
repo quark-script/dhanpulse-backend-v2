@@ -83,9 +83,17 @@ async def backfill_symbol_daily(
         current = start
         while current < end:
             chunk_end = min(current + timedelta(days=CHUNK_DAYS), end)
-            resp = await provider.fetch_daily_range(
-                symbol, from_date=current, to_date=chunk_end
-            )
+            try:
+                resp = await provider.fetch_daily_range(
+                    symbol, from_date=current, to_date=chunk_end
+                )
+            except Exception as exc:
+                # Pre-listing windows 400 for recent IPOs — skip the chunk,
+                # keep the ones after the listing date.
+                all_errors.append(f"{current.date()}..{chunk_end.date()}: {exc}")
+                current = chunk_end + timedelta(days=1)
+                await asyncio.sleep(0.3)
+                continue
             valid, errors = validate_candles(resp.candles)
             fetched += len(resp.candles)
             all_errors.extend(errors[:3])
