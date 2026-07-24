@@ -487,3 +487,64 @@ subset. Candidate directions, in order:
 validation did its job — it caught, before any capital, that a statistically
 real edge is not an economically deployable one. Next: build the meta-label
 selectivity layer (1) and/or get survivorship-free data for momentum (2).
+
+---
+
+# Strategic reframe — the regime-scaled index core (risk overlay)
+
+**Date:** 2026-07-24 · **Milestone:** #14 (Swing Validation) · exploratory
+
+Validation showed pullback is a real but non-deployable *standalone* edge
+(loses to buy-and-hold). Cheap experiments then ruled out patching it:
+
+- **Entry regime-gating** (skip pullback entries in bear regime): lifts CAGR
+  4.2%→6.2% but does NOT cut the 40% drawdown — the drawdown comes from
+  positions already open when the market turns, not from new entries.
+- **Protective stops** (ATR trailing) on pullback: actively HARMFUL — CAGR
+  goes negative, DD rises to 55–67%. Stops fight mean-reversion (they exit at
+  the maximum dip, right before the intended bounce). Mean-reversion and
+  stop-losses are fundamentally incompatible.
+
+**Conclusion: don't try to rescue pullback standalone.** The drawdown is
+structural to long-only equity. The lever that works is de-risking the whole
+book by regime, tested at the index level:
+
+## Regime-scaled NIFTY vs buy-and-hold (2014–2026, prior-day regime, net of 5bps rebalance cost)
+
+Exposure rule: bull 100%, range 75%, volatile 50%, bear 0% (cash at ~6% liquid).
+
+| | CAGR | max DD | Sharpe |
+|---|---|---|---|
+| NIFTY buy-and-hold | 11.3% | 38.4% | 0.76 |
+| **regime-scaled index** | 9.8% | **20.3%** | **0.98** |
+
+Drawdown nearly halved for ~1.5% CAGR give-up; Sharpe 0.76→0.98. **Robust
+across both sub-periods** (Sharpe 0.46→0.70 in choppy 2014–20; 1.15→1.31 in
+bull 2020–26 — better risk-adjusted in BOTH, even where it gives up raw
+return). ~15×/yr turnover, deployable via NIFTYBEES ETF or NIFTY futures.
+
+Caveat: the graded weights (75%/50%) are lightly hand-tuned; the un-tuned
+0/1 ex-bear rule already gives Sharpe 0.88, so the effect isn't an artifact of
+the weights. Still needs formal walk-forward before sizing.
+
+## The synthesis (target = best risk-adjusted, per user)
+
+A coherent **core-satellite** design where the pieces reinforce each other:
+
+- **Core = regime-scaled index.** ~10% CAGR at ~20% DD, Sharpe ~1.0. Beats
+  buy-and-hold risk-adjusted with zero stock-picking.
+- **Satellite = the edges (capped sleeve).** Crucially, the core holds CASH
+  precisely in volatile/range regimes — which is exactly when swing_pullback
+  (a mean-reversion edge, strongest in volatile) works. The core's de-risked
+  cash funds the satellite when the satellite has its edge, fixing the
+  capital-inefficiency that killed pullback standalone.
+- **momentum_rank** (pending survivorship-free data #56) would be the
+  trend-regime satellite — it works when pullback is idle (bull/trending).
+
+Net: the drawdown problem, the capital-efficiency problem, and the
+"which edge when" problem all resolve together under one regime-aware
+allocation. This is the plan worth building — not a better single predictor.
+
+**Next builds:** (1) productionize the regime-scaled index core as a
+portfolio module with walk-forward validation; (2) layer the pullback
+satellite funded by core cash; (3) pursue #56 to bring momentum in.
