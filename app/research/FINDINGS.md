@@ -316,3 +316,107 @@ further effort filtering it. The binding constraint is structural: at a
 The Edge Discovery Lab did its job: it cost a few compute-days and one
 ₹499 subscription to prove — before any live rupee was risked — that the
 current system would have lost ~0.09% per trade, forever.
+
+---
+
+# Swing Edge Discovery — first cost-surviving edge (#52)
+
+**Date:** 2026-07-24 · **Issue:** #52 · **Milestone:** #13 (Swing Edge Discovery)
+
+After the intraday catalog verdict of NONE, we pivoted to a swing/positional
+horizon (design: `docs/superpowers/specs/2026-07-23-swing-edge-discovery-design.md`).
+Multi-day holds amortize the delivery cost floor (~0.26% round-trip CNC) over
+1–5% moves instead of 0.1% intraday moves.
+
+## What was run
+
+- **Universe:** NIFTY 200 (195 symbols with ≥1yr daily history), daily bars.
+- **History:** 2014–2026 (541,733 daily 1440-interval candles backfilled from
+  Dhan; NIFTY + INDIA VIX daily extended to 2014 for the regime calendar).
+- **Catalog (long-only, cash delivery):**
+  - `swing_pullback` — close > 200-DMA AND RSI(2) < 10; exit close > 5-DMA or
+    10-day time stop.
+  - `swing_breakout_52w` — new 250-day closing high on ≥1.5× avg volume;
+    exit 2×ATR trailing stop or 40-day time stop.
+  - `swing_momentum_rank` — weekly cross-sectional rank by 126-day return
+    (skip last 5d); buy top 20, hold while in top 40.
+- **Costs:** delivery model (`calculate_delivery_cost`), ₹50k nominal position.
+- **Gate:** pre-registered ROBUST bar `ci_low > +0.15%/trade` (the +0.15%
+  margin, not 0, covers survivorship bias — see caveat below), full AND recent.
+- **18,988 simulated trades.** Simulator enforces t+1-open fills (no same-bar
+  look-ahead) and gap-through-stop fills at the actual open. Verified on real
+  data: pullback/breakout signals hand-checked against raw candles, and
+  frame-length insensitivity confirmed (identical signals on 12yr vs 4yr
+  frames — the check the cumulative-VWAP bug would have failed).
+
+## Result: swing_pullback is a real, broad, persistent edge
+
+| strategy | n | win% | gross | net mean | ci_low | recent | median hold |
+|---|---|---|---|---|---|---|---|
+| **swing_pullback** | 13,887 | 63.9% | +0.62% | **+0.360%** | **+0.287%** | +0.236% | 3 days |
+| swing_momentum_rank | 1,141 | 53.0% | — | +15.19% | +10.18% | +2.58% | 52 days |
+| swing_breakout_52w | 3,960 | 38.5% | — | +0.588% | +0.220% | −0.477% | 11 days |
+
+**swing_pullback is the headline finding — the first cost-surviving edge in
+the project.** Net +0.36%/trade (gross +0.62%, i.e. the ~0.26% delivery cost
+is real and paid), and it holds up to every interrogation that killed prior
+"edges":
+
+- **Not outlier-driven:** top-3 winners = 1% of total PnL; mean-without-top-3
+  = +0.355% ≈ mean. (The intraday pocket died here — it was 66% top-3.)
+- **Not concentrated:** 195 symbols traded, top-5 = 15% of PnL.
+- **Persistent:** positive net-mean in **12 of 13 years**, including COVID
+  2020 (+0.02%) and the 2022 selloff (+0.08%). Only the partial 2026 is
+  slightly negative (−0.07%). Best years 2021 (+0.71%), 2023 (+0.63%),
+  2024 (+0.54%).
+- **Recent-surviving:** recent-window +0.236% > the +0.15% floor.
+
+The economic logic is clean: a short-term oversold dip (RSI(2)<10) inside a
+long-term uptrend (>200-DMA) mean-reverts within ~3 days, and a ~0.86% median
+move clears the ~0.26% delivery cost with room to spare. This is the same
+mean-reversion instinct as the (dead) intraday pocket, but at a horizon where
+the move is 10× the cost instead of ~1×.
+
+## momentum_rank: real edge, but magnitude is survivorship-inflated
+
+Momentum's per-trade mean (+15%) is NOT a tradeable expectation. It is
+dominated by multi-month holds of names that 10×'d — the top-5 PnL symbols
+are ADANIGREEN, ADANIENSOL, PATANJALI, DIXON: exactly the stocks that are in
+today's NIFTY 200 *because* they mooned. Honest figures: median per-trade
++0.71% over a 52-day hold ≈ **+5% net annualized median**. There is a real
+momentum tilt (win 53% with a fat right tail, positive recent +2.58%), but
+its magnitude cannot be trusted without point-in-time (survivorship-free)
+index membership. **Do not size on the +15% number.**
+
+## breakout_52w: kill
+
+Median trade −2.06%, win 38.5%, recent NEGATIVE (−0.48%). The positive mean
+is a lottery-ticket tail (top-5 symbols = 58% of PnL, all survivorship
+winners). This is a moonshot profile, not a cost-surviving edge. Dead.
+
+## Survivorship caveat (applies to all three)
+
+The test universe is today's NIFTY 200 constituents. Indices delete losers,
+so any long-only backtest on current members is optimistic — dip-buys on
+names that later delisted/collapsed (no bounce) are absent. The +0.15% floor
+margin is our guard; pullback clears it (ci_low +0.287) but not enormously.
+This is the single biggest reason the next step is validation, not deployment.
+
+## Decision (per the pre-registered rule: ROBUST → advance to validation)
+
+**swing_pullback advances.** It is the first family, intraday or swing, to
+clear the survivorship-adjusted floor at the whole-strategy level (not a
+cherry-picked slice) while surviving outlier, concentration, and recency
+interrogation. Next steps before any capital:
+
+1. **Walk-forward / paper validation** of pullback via the #36 replay harness
+   (adapted to daily bars) — confirm out-of-sample and check the 2025→2026
+   softening isn't the start of decay.
+2. **Survivorship-free universe** — obtain point-in-time NIFTY 200 membership
+   (or test on a delisting-inclusive universe) to put an honest floor under
+   both pullback and momentum. This is the highest-value data task now.
+3. **momentum_rank** kept as a candidate pending (2); breakout_52w dropped.
+
+#37/#38 (live execution) remain deferred until (1) and (2) confirm the edge
+holds survivorship-free and out-of-sample. But for the first time the lab has
+a GREEN candidate, not a kill.

@@ -34,7 +34,6 @@ logging.getLogger("app.indicators").setLevel(logging.WARNING)
 logging.getLogger("app.features").setLevel(logging.WARNING)
 
 from app.backtesting.comparison import build_default_catalog  # noqa: E402
-from app.backtesting.regime import build_regime_calendar  # noqa: E402
 from app.core.constants import IST  # noqa: E402
 from app.core.logging import set_correlation_id, setup_logging  # noqa: E402
 from app.db.repositories.candle import CandleRepository  # noqa: E402
@@ -44,15 +43,16 @@ from app.research.edge_report import (  # noqa: E402
     EdgeReportConfig,
     build_edge_report,
 )
+from app.research.lab_data import (  # noqa: E402
+    load_regime_calendar,
+    load_symbol_candles,
+)
 from app.research.signal_outcomes import build_signal_outcomes  # noqa: E402
 
 if TYPE_CHECKING:
     from app.research.edge_report import EdgeReport
 
 logger = structlog.get_logger(__name__)
-
-NIFTY_SYMBOL = "NIFTY"
-VIX_SYMBOL = "INDIA VIX"
 
 # Dimensions surveyed. Single keys plus a few strategy-conditioned combos —
 # "which strategy works in which regime / time-of-day".
@@ -116,33 +116,6 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-async def _load_symbol_candles(
-    candle_repo: CandleRepository,
-    stock_id: str,
-    start: datetime,
-    end: datetime,
-    interval: int,
-) -> pd.DataFrame:
-    candles = await candle_repo.find_by_range(
-        stock_id=stock_id, start=start, end=end, interval_minutes=interval
-    )
-    if not candles:
-        return pd.DataFrame()
-    return pd.DataFrame(
-        [
-            {
-                "timestamp": c.timestamp,
-                "open": c.open,
-                "high": c.high,
-                "low": c.low,
-                "close": c.close,
-                "volume": c.volume,
-            }
-            for c in candles
-        ]
-    )
-
-
 async def load_candles(
     symbols: list[str], start: datetime, end: datetime, interval: int
 ) -> dict[str, pd.DataFrame]:
@@ -156,7 +129,7 @@ async def load_candles(
             if stock is None:
                 logger.warning("symbol_not_in_db", symbol=symbol)
                 continue
-            df = await _load_symbol_candles(
+            df = await load_symbol_candles(
                 candle_repo, str(stock.id), start, end, interval
             )
             if df.empty:
@@ -165,68 +138,6 @@ async def load_candles(
             out[symbol] = df
             logger.info("loaded", symbol=symbol, rows=len(df))
     return out
-
-
-DAILY_INTERVAL = 1440
-
-
-def _daily_close_series(df: pd.DataFrame) -> pd.Series:
-    """Collapse candles to one close per IST calendar day.
-
-    DB timestamps are tz-aware UTC. Daily (1440) candles anchor at IST
-    midnight — which is the *previous* day in UTC — so the IST conversion
-    is required to land closes on the right trading day. (5-min bars fall
-    inside market hours where UTC and IST dates coincide, so this is a
-    no-op for them.)
-    """
-    idx = pd.to_datetime(df["timestamp"])
-    if idx.dt.tz is not None:
-        idx = idx.dt.tz_convert("Asia/Kolkata").dt.tz_localize(None)
-    return (
-        df.set_index(idx)["close"]
-        .resample("1D")
-        .last()
-        .dropna()
-    )
-
-
-async def load_regime_calendar(
-    start: datetime, end: datetime, interval: int
-) -> pd.Series | None:
-    """Build the daily regime calendar; None if index data is missing.
-
-    Prefers daily (interval 1440) index candles — Dhan serves those back
-    to ~2014, vs ~Aug-2021 for 5-min INDIA VIX — and falls back to
-    resampling the strategy-interval candles where daily rows are absent.
-    """
-    factory = _get_session_factory()
-    async with factory() as session:
-        stock_repo = StockRepository(session)
-        candle_repo = CandleRepository(session)
-        daily: dict[str, pd.Series] = {}
-        for symbol in (NIFTY_SYMBOL, VIX_SYMBOL):
-            stock = await stock_repo.find_by_symbol(symbol)
-            if stock is None:
-                logger.warning("index_missing", symbol=symbol)
-                return None
-            df_daily = await _load_symbol_candles(
-                candle_repo, str(stock.id), start, end, DAILY_INTERVAL
-            )
-            df_intra = await _load_symbol_candles(
-                candle_repo, str(stock.id), start, end, interval
-            )
-            parts = [
-                _daily_close_series(df) for df in (df_daily, df_intra)
-                if not df.empty
-            ]
-            if not parts:
-                logger.warning("index_no_candles", symbol=symbol)
-                return None
-            # Daily candle wins where both exist (keep="first").
-            merged = pd.concat(parts)
-            merged = merged[~merged.index.duplicated(keep="first")].sort_index()
-            daily[symbol] = merged
-    return build_regime_calendar(daily[NIFTY_SYMBOL], daily[VIX_SYMBOL])
 
 
 def _default_recent_split(table: pd.DataFrame) -> pd.Timestamp:
