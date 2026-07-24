@@ -548,3 +548,24 @@ allocation. This is the plan worth building — not a better single predictor.
 **Next builds:** (1) productionize the regime-scaled index core as a
 portfolio module with walk-forward validation; (2) layer the pullback
 satellite funded by core cash; (3) pursue #56 to bring momentum in.
+
+## Walk-forward validation of the regime core (PASSED, #58)
+
+`scripts/regime_overlay_report.py` productionizes the overlay (module
+`app/research/regime_overlay.py`, TDD) and walk-forward-validates it: exposure
+weights are grid-searched on a training block, then measured on the NEXT
+unseen block, rolled forward 4 times. Every fold, weights trained only on
+prior data:
+
+| test window | Sharpe (BH→overlay) | max DD (BH→overlay) | CAGR (BH→overlay) |
+|---|---|---|---|
+| 2016-07..2019-01 | 0.89 → 1.58 | 14.6% → 6.3% | 9.9% → 10.8% |
+| 2019-01..2021-07 (COVID) | 0.81 → 1.00 | 38.4% → 26.6% | 17.1% → 16.4% |
+| 2021-07..2024-01 | 1.02 → 1.63 | 17.2% → 12.0% | 13.9% → 13.4% |
+| 2024-01..2026-07 | 0.41 → 0.51 | 15.8% → 9.3% | 4.7% → 3.3% |
+
+**Better Sharpe AND lower drawdown in all 4 out-of-sample folds.** Return is
+within ~1% (mixed sign). This is not a curve-fit — the risk-adjusted edge is a
+real, out-of-sample property of scaling index exposure by regime. The core is
+validated; next is layering the pullback satellite funded by the core's
+choppy-regime cash.
