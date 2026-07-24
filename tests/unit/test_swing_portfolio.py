@@ -105,6 +105,20 @@ class TestMetrics:
         assert r.final_equity == 100.0
         assert r.max_drawdown_pct == 0.0
 
+    def test_daily_equity_curve_emitted(self):
+        trades = _trades(
+            [
+                ("A", "2024-01-01", "2024-01-05", 10.0),
+                ("B", "2024-01-10", "2024-01-15", 10.0),
+            ]
+        )
+        r = simulate_portfolio(trades, initial_capital=100.0, max_positions=1)
+        # daily curve spans the trade window, one point per calendar day, and
+        # ends at final equity.
+        assert len(r.equity_curve) == len(r.equity_dates)
+        assert len(r.equity_curve) >= 14
+        assert r.equity_curve[-1] == pytest.approx(r.final_equity)
+
     def test_cagr_positive_for_growth(self):
         # ~+21% over ~1 year -> CAGR ~21%.
         trades = _trades(

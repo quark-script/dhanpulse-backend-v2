@@ -13,8 +13,10 @@ returns to cash. One position per symbol at a time.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
+import numpy as np
+import numpy.typing as npt
 import pandas as pd
 
 
@@ -27,6 +29,14 @@ class PortfolioResult:
     max_drawdown_pct: float
     n_taken: int
     n_skipped: int
+    # Daily equity curve (forward-filled from event-level equity), so the
+    # satellite can be blended with the daily core in core_satellite.py.
+    equity_dates: npt.NDArray[np.datetime64] = field(
+        default_factory=lambda: np.array([], dtype="datetime64[ns]")
+    )
+    equity_curve: npt.NDArray[np.float64] = field(
+        default_factory=lambda: np.array([], dtype=float)
+    )
 
 
 def simulate_portfolio(
@@ -76,7 +86,9 @@ def simulate_portfolio(
     def equity() -> float:
         return cash + sum(open_cost.values())
 
-    for _ts, kind, idx in events:
+    event_ts: list[pd.Timestamp] = []
+    event_eq: list[float] = []
+    for ts, kind, idx in events:
         if kind == 0:  # exit
             if idx in open_cost:
                 size = open_cost.pop(idx)
@@ -100,6 +112,15 @@ def simulate_portfolio(
         peak = max(peak, eq)
         if peak > 0:
             max_dd = max(max_dd, (peak - eq) / peak * 100.0)
+        event_ts.append(ts)
+        event_eq.append(eq)
+
+    # Daily equity curve: last equity per calendar day, forward-filled.
+    pts = pd.Series(event_eq, index=pd.to_datetime(event_ts))
+    pts = pts[~pts.index.duplicated(keep="last")].sort_index()
+    daily = pts.resample("1D").last().ffill()
+    equity_dates = daily.index.to_numpy()
+    equity_curve = daily.to_numpy(dtype=float)
 
     final = equity()
     entry_ts = pd.to_datetime(trades["timestamp"])
@@ -119,4 +140,6 @@ def simulate_portfolio(
         max_drawdown_pct=max_dd,
         n_taken=n_taken,
         n_skipped=n_skipped,
+        equity_dates=equity_dates,
+        equity_curve=equity_curve,
     )

@@ -569,3 +569,40 @@ within ~1% (mixed sign). This is not a curve-fit — the risk-adjusted edge is a
 real, out-of-sample property of scaling index exposure by regime. The core is
 validated; next is layering the pullback satellite funded by the core's
 choppy-regime cash.
+
+## Core-satellite blend — pullback satellite adds NO value (#58, complete)
+
+Built the blender (`app/research/core_satellite.py`, TDD) and extended
+`swing_portfolio` to emit a daily equity curve. Blended the regime core with
+the pullback satellite (`scripts/core_satellite_report.py`) over 2014-2026:
+
+| core / satellite | CAGR | max DD | Sharpe |
+|---|---|---|---|
+| 100 / 0 (core only) | 9.3% | 20.3% | 0.93 |
+| 90 / 10 | 8.9% | 21.0% | 0.96 |
+| 80 / 20 | 8.5% | 22.7% | 0.97 |
+| 70 / 30 | 8.0% | 24.4% | 0.95 |
+
+**Adding pullback lowers return and raises drawdown; Sharpe is flat (+0.04 at
+best, within noise).** A satellite only helps if it is higher-return OR
+uncorrelated with the core. Pullback is neither — 4.3% standalone (below the
+9.3% core) and positively correlated (both long Indian equity). Blending a
+worse, correlated sleeve just dilutes toward its profile.
+
+### Conclusion of the swing/core-satellite arc
+
+- **The regime-scaled index core IS the deliverable** — a real, walk-forward-
+  validated, deployable risk-adjusted improvement over buy-and-hold (~half the
+  drawdown for ~1% CAGR give-up, better Sharpe out-of-sample in all 4 folds).
+  It is a risk-management tool, not an alpha machine.
+- **swing_pullback has no deployable role** — real per-trade edge, but too weak
+  and too correlated to help standalone OR as a satellite. Shelved.
+- **The satellite slot needs a higher-return or uncorrelated edge:**
+  momentum_rank (pending survivorship-free data #56/#57) or a genuinely
+  market-neutral / uncorrelated strategy. Long-only mean-reversion is a
+  dead end for this role.
+
+Honest bottom line, consistent with the user's own well-built fund portfolio:
+active long-only edges rarely beat a good index holding; the durable win here
+is disciplined risk management (regime-scaled exposure), which the core
+delivers.
