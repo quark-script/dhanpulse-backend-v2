@@ -420,3 +420,70 @@ interrogation. Next steps before any capital:
 #37/#38 (live execution) remain deferred until (1) and (2) confirm the edge
 holds survivorship-free and out-of-sample. But for the first time the lab has
 a GREEN candidate, not a kill.
+
+---
+
+# Swing Validation — pullback edge is real but NOT deployable as-is (#55)
+
+**Date:** 2026-07-24 · **Issue:** #55 · **Milestone:** #14 (Swing Validation)
+
+The +0.36%/trade pullback edge (above) is a per-trade statistic — it ignores
+capacity and capital. To answer "would this actually make money?" we ran a
+portfolio backtest (`app/research/swing_portfolio.py`): walk all 13,887
+pullback trades chronologically under a capital + concurrent-position cap,
+equal-weight sizing, one position per symbol, delivery costs already in each
+trade's net return.
+
+## Portfolio result (₹10L capital, 2014-10 → 2026-07)
+
+| max positions | CAGR | total return | max drawdown | signals taken | capital utilization |
+|---|---|---|---|---|---|
+| 5 | 6.6% | +112% | 38.0% | 3,011 (22%) | 22% |
+| 10 | 4.2% | +62% | 40.0% | 5,209 (38%) | 38% |
+| 15 | 4.6% | +70% | 36.1% | 6,879 (50%) | 50% |
+| 20 | 5.1% | +79% | 34.0% | 8,251 (59%) | 59% |
+| 30 | 4.3% | +64% | 31.4% | 10,257 (74%) | 74% |
+
+**Benchmark — NIFTY buy-and-hold, same window: CAGR 9.9%, max DD 38.4%.**
+
+## Verdict: real edge, not a deployable standalone strategy
+
+swing_pullback as a long-only portfolio delivers **4–6.6% CAGR with 31–40%
+drawdown — worse return than simply holding a NIFTY index fund (9.9%), at
+similar risk.** The per-trade edge is genuine and survives every statistical
+check, but it does not translate into a deployable money-maker, for two
+structural reasons:
+
+1. **Capital inefficiency.** 3-day median holds leave capital idle 26–78% of
+   the time. The edge exists per trade but there aren't enough concurrent,
+   uncorrelated opportunities to keep capital working. (Idle cash earns 0% in
+   this sim; parking it in a ~6% liquid fund would lift the blended return
+   toward index parity — but parity-at-similar-drawdown is not a compelling
+   standalone product.)
+2. **Correlated failure in crashes.** Drawdowns stay at 30–40% because
+   pullbacks fail *together* when the whole market turns (2018, 2020, 2022) —
+   exactly when all open slots are long.
+
+## What this means
+
+The edge is best understood as a **component, not a strategy**: a genuine
++0.36%/trade selectivity signal that could add value *if* paired with
+something that fixes capital efficiency or concentrates it to the best
+subset. Candidate directions, in order:
+
+1. **Selectivity (ML meta-label on pullback).** The per-trade edge is broad
+   and thin; a filter that lifts it to (say) +0.8–1.0% on the top quintile
+   would let a capacity-capped portfolio beat buy-and-hold. This is the
+   López de Prado meta-label idea, now on a horizon where the base edge is
+   real (unlike the intraday version, which was a VWAP artifact).
+2. **Crash overlay** (regime filter to flatten in bear/high-VIX regimes) to
+   cut the 30–40% drawdown — the swing lab already shows pullback is
+   strongest in volatile/range and weak in bear.
+3. **momentum_rank** once survivorship-free data exists (#56/#57) — it had a
+   higher per-trade edge and longer holds (better capital efficiency), so its
+   portfolio economics may be genuinely better than pullback's.
+
+**Decision:** do NOT deploy pullback standalone. #37/#38 stay closed. The
+validation did its job — it caught, before any capital, that a statistically
+real edge is not an economically deployable one. Next: build the meta-label
+selectivity layer (1) and/or get survivorship-free data for momentum (2).
