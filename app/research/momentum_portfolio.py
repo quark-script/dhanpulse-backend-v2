@@ -55,7 +55,10 @@ def explode_membership_snapshots(snapshots: pd.DataFrame) -> pd.DataFrame:
     out["effective_date"] = pd.to_datetime(out["effective_date"])
     out["symbol"] = out["symbols"].str.split(",")
     out = out.explode("symbol")
-    out["symbol"] = out["symbol"].str.strip()
+    # Canonicalize to the NSE ticker form: no whitespace (the CSV has stray
+    # spaces like "ARE& M"; NSE trades it as "ARE&M"). Bhavcopy symbols have no
+    # spaces, so this keeps the membership keys matchable end-to-end.
+    out["symbol"] = out["symbol"].str.replace(r"\s+", "", regex=True)
     out = out[out["symbol"] != ""]
     return out[["effective_date", "symbol"]].reset_index(drop=True)
 

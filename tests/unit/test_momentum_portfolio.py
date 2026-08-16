@@ -211,7 +211,8 @@ class TestExplodeMembershipSnapshots:
         )
         out = explode_membership_snapshots(df)
         syms = set(out.symbol)
-        assert syms == {"ACC", "ADANIENT", "ARE& M"}
+        # Canonicalized to NSE ticker form (no whitespace).
+        assert syms == {"ACC", "ADANIENT", "ARE&M"}
 
     def test_effective_date_is_datetime(self):
         df = pd.DataFrame(
