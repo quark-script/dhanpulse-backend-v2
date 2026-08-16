@@ -42,6 +42,24 @@ class MomentumResult:
     )
 
 
+def explode_membership_snapshots(snapshots: pd.DataFrame) -> pd.DataFrame:
+    """Explode niftyhistory-style membership snapshots into tidy rows.
+
+    ``snapshots`` has one row per index reconstitution with an ``effective_date``
+    and a comma-joined ``symbols`` string listing the full membership on/after
+    that date. Returns tidy ``(effective_date, symbol)`` rows (dates parsed to
+    datetime), the input :func:`build_membership_mask` expects. Whitespace around
+    each symbol is trimmed; internal spaces (e.g. ``"ARE& M"``) are preserved.
+    """
+    out = snapshots[["effective_date", "symbols"]].copy()
+    out["effective_date"] = pd.to_datetime(out["effective_date"])
+    out["symbol"] = out["symbols"].str.split(",")
+    out = out.explode("symbol")
+    out["symbol"] = out["symbol"].str.strip()
+    out = out[out["symbol"] != ""]
+    return out[["effective_date", "symbol"]].reset_index(drop=True)
+
+
 def build_membership_mask(
     effective_rows: pd.DataFrame,
     dates: pd.DatetimeIndex,
@@ -117,7 +135,7 @@ def simulate_momentum_portfolio(
     if n < 2:
         return MomentumResult(1.0, 0.0, 0.0, 0.0, 0.0, 0.0)
 
-    rets = prices.pct_change()
+    rets = prices.pct_change(fill_method=None)
     momentum = prices.shift(skip) / prices.shift(lookback) - 1.0
 
     # Align the point-in-time membership mask to the price grid once, so each

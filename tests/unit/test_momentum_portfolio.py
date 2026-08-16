@@ -12,6 +12,7 @@ import pytest
 from app.research.momentum_portfolio import (
     MomentumResult,
     build_membership_mask,
+    explode_membership_snapshots,
     simulate_momentum_portfolio,
 )
 
@@ -185,3 +186,36 @@ class TestBuildMembershipMask:
         mask = build_membership_mask(rows, dates, symbols=["A", "NEVER"])
         assert "NEVER" in mask.columns
         assert not mask["NEVER"].any()
+
+
+class TestExplodeMembershipSnapshots:
+    def test_explodes_comma_joined_lists_per_date(self):
+        df = pd.DataFrame(
+            {
+                "effective_date": ["2014-02-28", "2014-03-28"],
+                "symbols": ["ACC,ADANIENT", "ACC,TRENT"],
+            }
+        )
+        out = explode_membership_snapshots(df)
+        assert len(out) == 4
+        assert set(out.columns) >= {"effective_date", "symbol"}
+        feb = set(out.loc[out.effective_date == pd.Timestamp("2014-02-28"),
+                          "symbol"])
+        assert feb == {"ACC", "ADANIENT"}
+
+    def test_trims_whitespace_but_keeps_internal(self):
+        # niftyhistory lists contain e.g. "ARE& M" (internal space) and can have
+        # stray spaces after commas; trim the ends, preserve the middle.
+        df = pd.DataFrame(
+            {"effective_date": ["2014-02-28"], "symbols": ["ACC, ADANIENT,ARE& M"]}
+        )
+        out = explode_membership_snapshots(df)
+        syms = set(out.symbol)
+        assert syms == {"ACC", "ADANIENT", "ARE& M"}
+
+    def test_effective_date_is_datetime(self):
+        df = pd.DataFrame(
+            {"effective_date": ["2014-02-28"], "symbols": ["ACC"]}
+        )
+        out = explode_membership_snapshots(df)
+        assert pd.api.types.is_datetime64_any_dtype(out.effective_date)
