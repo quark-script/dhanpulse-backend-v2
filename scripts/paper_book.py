@@ -53,6 +53,26 @@ async def cmd_open(picks: list[str]) -> None:
     print(f"Logged {len(picks)} paper trade(s) to run '{RUN_ID}'.")
 
 
+async def cmd_close(symbol: str, exit_price: float) -> None:
+    factory = _get_session_factory()
+    async with factory() as session:
+        open_trades = list((await session.execute(
+            select(PaperTradeModel).where(
+                PaperTradeModel.run_id == RUN_ID,
+                PaperTradeModel.symbol == symbol.upper(),
+                PaperTradeModel.closed_at.is_(None),
+            )
+        )).scalars())
+        for t in open_trades:
+            t.exit_price = exit_price
+            t.pnl = (exit_price - t.entry_price) * t.quantity
+            t.pnl_pct = (exit_price / t.entry_price - 1) * 100
+            t.closed_at = datetime.now(IST)
+        await session.commit()
+    await close_engine()
+    print(f"Closed {len(open_trades)} {symbol.upper()} position(s) at {exit_price}.")
+
+
 async def _last_close(session, symbol: str) -> float | None:
     stock = (await session.execute(
         select(StockModel).where(StockModel.symbol == symbol)
@@ -117,10 +137,15 @@ def main() -> None:
     op = sub.add_parser("open")
     op.add_argument("--pick", action="append", required=True,
                     help="SYMBOL:QTY:ENTRY (repeatable)")
+    cl = sub.add_parser("close")
+    cl.add_argument("--symbol", required=True)
+    cl.add_argument("--exit", type=float, required=True, dest="exit_price")
     sub.add_parser("status")
     args = p.parse_args()
     if args.cmd == "open":
         asyncio.run(cmd_open(args.pick))
+    elif args.cmd == "close":
+        asyncio.run(cmd_close(args.symbol, args.exit_price))
     else:
         asyncio.run(cmd_status())
 
