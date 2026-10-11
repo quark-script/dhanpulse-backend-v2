@@ -609,6 +609,66 @@ delivers.
 
 ---
 
+# Short-vol kill-screen — selling NIFTY weekly options: FAIL (#59)
+
+**Date:** 2026-10-11 · **Issue:** #59
+
+Question: is there enough premium in selling NIFTY weekly ATM options to
+survive F&O costs and the crash tail — before paying for option-chain history?
+Synthetic screen (`app/research/vol_premium.py`, `scripts/short_vol_lab.py`):
+every 5 trading days sell an ATM straddle (or iron fly) priced by Black-Scholes
+at INDIA VIX x `iv_scale`, hold to expiry, net of brokerage, STT, exchange and
+SEBI charges, stamp duty, GST and slippage. Data: NIFTY + INDIA VIX daily
+closes, 2019-02-11 → 2026-07-22, 368 cycles.
+
+The screen is biased in the strategy's favour (VIX sits above ATM implied vol,
+no skew on the wings, no intraday stops or margin calls), so the pre-registered
+rule reads the haircut rows: **`iv_scale=0.90` with bootstrap `ci_low <= 0` →
+short vol is dead; do not buy option data, do not build it.**
+
+## Result (return on margin per cycle, 1 lot)
+
+| config | win% | mean % | ci_low | mean Rs | worst Rs | max DD / margin |
+|---|---|---|---|---|---|---|
+| straddle iv=1.00 | 64.4% | 1.93 | 0.59 | 2,509 | -105,237 | -1.19x |
+| straddle iv=0.90 | 60.3% | 0.30 | **-1.04** | 347 | -107,601 | -1.46x |
+| iron fly 2% iv=1.00 | 47.8% | 5.39 | -5.04 | 468 | -16,168 | -13.21x |
+| iron fly 2% iv=0.90 | 40.2% | -19.72 | **-27.33** | -1,695 | -17,974 | -66.54x |
+| iron fly 3% iv=0.90 | 51.1% | -5.39 | **-11.27** | -860 | -29,519 | -19.58x |
+
+Raw premium: VIX − realized vol = +3.19 vol points on average; implied above
+realized in 79% of cycles.
+
+## Verdict: FAIL — every haircut row has ci_low below zero
+
+- **The whole edge is one unobservable assumption.** Naked-straddle mean
+  Rs/cycle by haircut: 2,509 (1.00) → 1,428 (0.95, ci_low −0.21) → 347 (0.90)
+  → −735 (0.85). Break-even is near 0.885; a 10% haircut removes ~86% of the
+  profit. Costs are not the issue: lot 75 vs 65, premium STT 0.10% vs 0.15%,
+  and slippage 0–2 pts/leg each move the mean by under Rs 200.
+- **Not a start-day artifact.** Shifting the cycle start across all 5 phases at
+  iv=0.90 gives ci_low −1.30 to −0.51 — below zero every time.
+- **The tail alone is disqualifying for a naked straddle.** The worst cycle
+  costs 75% to 132% of margin depending on phase; in 3 of 5 phases a single
+  week loses more than the full margin (base phase: the week from 2020-03-11,
+  NIFTY −19%).
+- **Capping the tail removes the edge.** The grid's iron-fly haircut rows price
+  wings at 1.0 x VIX against a 0.9 x body (a harsh skew penalty). With wings at
+  the same vol as the body, iv=0.90 gives −278 / +36 / +278 Rs per cycle for
+  2% / 3% / 4% wings, each ± Rs 800–1,300 — indistinguishable from zero.
+
+**Decision:** short vol is dead for us per the pre-registered rule. No option
+data purchase, no build. Only real expired-option prices showing weekly ATM IV
+above ~0.96 x VIX could reopen it, and VIX (built from the OTM strip) normally
+sits further above ATM implied vol than that.
+
+Caveats: index daily candles end 2026-07-22; the stress checks above (haircut
+grid, phase shift, same-vol wings) were ad hoc runs of `simulate_short_vol`,
+not CLI flags; the 12%-of-notional naked margin is unverified against Dhan's
+calculator (results are per-margin, so it scales the %, not the sign).
+
+---
+
 ## Weekly paper journal — news+formula swing (`weekly_news_swing`)
 
 Paper only. One line per weekly run. Tally after ~8 weeks (started 2026-08-16).
