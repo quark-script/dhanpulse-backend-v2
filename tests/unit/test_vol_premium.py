@@ -93,6 +93,16 @@ class TestShortStraddle:
         assert paid.iloc[0]["cost_rs"] > 0
         assert paid.iloc[0]["pnl_rs"] < free.iloc[0]["pnl_rs"]
 
+    def test_realized_vol_counts_a_steady_trend(self):
+        # A market falling 1% every day is not "zero vol" to an option seller:
+        # realized vol is measured around zero, not around the window's mean.
+        spot = _series([22_000 * 0.99**i for i in range(6)])
+
+        row = simulate_short_vol(spot, _series([14] * 6), ShortVolConfig()).iloc[0]
+
+        # |ln(0.99)| = 0.0100503 per day, annualized: x sqrt(252) x 100
+        assert row["realized_vol"] == pytest.approx(15.954, abs=0.001)
+
     def test_iv_scale_below_one_shrinks_credit(self):
         spot = _series([22_000] * 6)
         vix = _series([14] * 6)
@@ -114,6 +124,20 @@ class TestIronFly:
         assert row["margin_rs"] == pytest.approx(
             (wing - row["credit_pts"]) * cfg.lot_size
         )
+
+    def test_exercised_long_wing_pays_stt_on_intrinsic(self):
+        # Exercise STT is 0.15% of intrinsic value from 1-Apr-2026 (Budget 2026).
+        spot = _series([22_000] * 5 + [19_000])
+        vix = _series([14] * 6)
+        no_exercise_stt = OptionCostConfig(stt_exercise_intrinsic_pct=0)
+
+        charged = simulate_short_vol(spot, vix, ShortVolConfig(wing_pct=2.0)).iloc[0]
+        free = simulate_short_vol(
+            spot, vix, ShortVolConfig(wing_pct=2.0, costs=no_exercise_stt)
+        ).iloc[0]
+
+        # long 21,550 put settles 2,550 ITM; 2,550 x 65 lot x 0.15% = Rs 248.63
+        assert charged["cost_rs"] - free["cost_rs"] == pytest.approx(248.625)
 
 
 class TestSummary:

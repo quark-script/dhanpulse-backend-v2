@@ -111,3 +111,19 @@ async def load_regime_calendar(
             merged = merged[~merged.index.duplicated(keep="first")].sort_index()
             daily[symbol] = merged
     return build_regime_calendar(daily[NIFTY_SYMBOL], daily[VIX_SYMBOL])
+
+
+async def load_index_daily_close(
+    symbol: str, start: datetime, end: datetime
+) -> pd.Series | None:
+    """Daily close series (IST dates) for an index such as NIFTY / INDIA VIX."""
+    factory = _get_session_factory()
+    async with factory() as session:
+        stock = await StockRepository(session).find_by_symbol(symbol)
+        if stock is None:
+            logger.warning("index_missing", symbol=symbol)
+            return None
+        df = await load_symbol_candles(
+            CandleRepository(session), str(stock.id), start, end, DAILY_INTERVAL
+        )
+    return daily_close_series(df) if not df.empty else None

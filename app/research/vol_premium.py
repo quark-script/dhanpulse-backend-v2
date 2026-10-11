@@ -47,13 +47,13 @@ import pandas as pd
 
 @dataclass(frozen=True)
 class OptionCostConfig:
-    """NSE index-option costs on Dhan. VERIFY against the current rate card —
-    STT on options has been raised repeatedly (0.0625% -> 0.1% Oct-2024, and
-    raised again since); the defaults here are the conservative side."""
+    """NSE index-option costs on Dhan. STT defaults are the rates in force
+    from 1-Apr-2026 (Budget 2026: premium 0.1% -> 0.15%, exercise 0.125% ->
+    0.15%), applied to the whole history — conservative for earlier years."""
 
     brokerage_per_order: float = 20.0
     stt_sell_premium_pct: float = 0.15
-    stt_exercise_intrinsic_pct: float = 0.125  # long ITM legs at expiry
+    stt_exercise_intrinsic_pct: float = 0.15  # long ITM legs at expiry
     nse_txn_premium_pct: float = 0.03503
     sebi_fee_pct: float = 0.0001
     stamp_duty_buy_pct: float = 0.003
@@ -159,9 +159,11 @@ def simulate_short_vol(
         cost = _costs(straddle, wings, long_intrinsic, legs, cfg.lot_size, cfg.costs)
         pnl_rs = pnl_pts * cfg.lot_size - cost
 
+        # RMS around zero, not std: de-meaning a 5-return window calls a
+        # one-way week "low vol" and overstates the premium over realized.
         window = log_ret[i + 1 : j + 1]
         realized = (
-            float(np.std(window, ddof=0) * math.sqrt(252) * 100) if len(window) else 0.0
+            float(math.sqrt(np.mean(window**2) * 252) * 100) if len(window) else 0.0
         )
         rows.append(
             {
@@ -207,7 +209,7 @@ def summarize(trades: pd.DataFrame) -> ShortVolSummary:
     cum = pnl.cumsum()
     dd = float((cum - cum.cummax().clip(lower=0)).min())
     spread = trades["vix"] - trades["realized_vol"]
-    years = pd.to_datetime(trades["timestamp"]).dt.year
+    yearly = pnl.groupby(pd.to_datetime(trades["timestamp"]).dt.year).sum()
     return ShortVolSummary(
         n=len(trades),
         win_rate=float((pnl > 0).mean()),
@@ -220,6 +222,7 @@ def summarize(trades: pd.DataFrame) -> ShortVolSummary:
         mean_vix_minus_realized=float(spread.mean()),
         pct_implied_above_realized=float((spread > 0).mean()),
         yearly_pnl_rs={
-            int(y): round(float(x), 0) for y, x in pnl.groupby(years).sum().items()
+            int(y): round(float(x), 0)
+            for y, x in zip(yearly.index.tolist(), yearly.tolist(), strict=True)
         },
     )
