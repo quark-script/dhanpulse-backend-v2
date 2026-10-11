@@ -606,3 +606,14 @@ Honest bottom line, consistent with the user's own well-built fund portfolio:
 active long-only edges rarely beat a good index holding; the durable win here
 is disciplined risk management (regime-scaled exposure), which the core
 delivers.
+
+---
+
+## Weekly paper journal — news+formula swing (`weekly_news_swing`)
+
+Paper only. One line per weekly run. Tally after ~8 weeks (started 2026-08-16).
+
+| Week | Date | Regime | Action | Running P&L |
+|---|---|---|---|---|
+| 5 | 2026-09-14 | range | Closed COFORGE -134 (chairman resigned over internal-audit disclosure gaps, -9% intraday 09-09). Held BHEL (+2.4%, Dangote + Hindalco orders). Opened FINCABLES 5@1424 (Q1FY27 PAT +59% YoY, fibre capex doubling) and CHENNPETRO 5@1572.9 (refining margin spike, Navratna). | -539 |
+| 6 | 2026-09-22 | range | Closed CHENNPETRO -905 (-11.5%): 8% stop breached AND thesis reversed — Brent fell to $95.6 (-4.7% in a day) as Hormuz flows hit a 6-month high, unwinding the crude-spike trade that drove the entry. Held BHEL (+1.1%, still leaderboard #7) and FINCABLES (+3.1%, leaderboard #3, at 52w highs, FMEG roadmap Rs270→400cr FY27). Opened BEML 3@2096.8 (Rs 5,400cr NHSRCL bullet-train order on 09-18 = 124% of FY26 revenue; RSI 60, -6.2% from 52w high). | -1322 |
